@@ -20,7 +20,7 @@ public sealed partial class SinglePlayerController : Control
 
     private TetrisGame _game = null!;
     private HBoxContainer _playRow = null!;
-    private PanelContainer _statsPanel = null!;
+    private CollapsibleStatsCard _statsCard = null!;
     private BoardRenderer _boardRenderer = null!;
     private PiecePreviewControl _holdPreview = null!;
     private PiecePreviewControl _nextPreview = null!;
@@ -29,7 +29,6 @@ public sealed partial class SinglePlayerController : Control
     private Label _modeTitle = null!;
     private Label _inputModeLabel = null!;
     private Label _timerLabel = null!;
-    private Label _scoreVal = null!;
     private Label _levelVal = null!;
     private Label _linesVal = null!;
     private Label _ppsVal = null!;
@@ -214,6 +213,15 @@ public sealed partial class SinglePlayerController : Control
         _boardRenderer.BindGame(_game);
         _garbageGauge.UpdateFromQueue(_game.Garbage);
         _modeTitle.Text = mode == GameMode.Sprint40L ? "40 行竞速 (40L SPRINT)" : "无尽马拉松 (MARATHON)";
+        _statsCard.SetExpanded(false);
+        if (mode == GameMode.Sprint40L)
+        {
+            _statsCard.SetPrimarySub("LINES", "0 / 40");
+        }
+        else
+        {
+            _statsCard.SetPrimarySub(null, null);
+        }
 
         _audio.StartBgm(fastTempo: false);
         SyncInputEnabled();
@@ -387,26 +395,11 @@ public sealed partial class SinglePlayerController : Control
             _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         }
 
-        if (showPad)
-        {
-            // Compact centered layout so central playfield + side panels clear left/right virtual thumb pads
-            _playRow.AddThemeConstantOverride("separation", 10);
-            _holdPreview.CustomMinimumSize = new Vector2(112f, 106f);
-            _garbageGauge.CustomMinimumSize = new Vector2(30f, 520f);
-            _boardRenderer.CustomMinimumSize = new Vector2(286f, 540f);
-            _nextPreview.CustomMinimumSize = new Vector2(118f, 340f);
-            _statsPanel.CustomMinimumSize = new Vector2(148f, 0f);
-        }
-        else
-        {
-            // Expanded centered layout when gamepad is connected or in PC non-touch mode (R5)
-            _playRow.AddThemeConstantOverride("separation", 16);
-            _holdPreview.CustomMinimumSize = new Vector2(140f, 126f);
-            _garbageGauge.CustomMinimumSize = new Vector2(38f, 624f);
-            _boardRenderer.CustomMinimumSize = new Vector2(360f, 648f);
-            _nextPreview.CustomMinimumSize = new Vector2(146f, 396f);
-            _statsPanel.CustomMinimumSize = new Vector2(200f, 0f);
-        }
+        // Main board stays full-height in both touch and gamepad/PC modes; only slight horizontal breathing room changes.
+        _playRow.AddThemeConstantOverride("separation", showPad ? 12 : 14);
+        _boardRenderer.CustomMinimumSize = new Vector2(showPad ? 344f : 356f, 648f);
+        _garbageGauge.CustomMinimumSize = new Vector2(36f, 624f);
+        _nextPreview.CustomMinimumSize = new Vector2(136f, 380f);
     }
 
     private void RefreshHud()
@@ -421,7 +414,12 @@ public sealed partial class SinglePlayerController : Control
 
         var elapsedMs = (int)Math.Round(_game.ElapsedSeconds * 1000.0);
         _timerLabel.Text = MainMenuController.FormatTimeMs(elapsedMs);
-        _scoreVal.Text = _game.Score.ToString("N0");
+        _statsCard.SetScore(_game.Score);
+        if (_game.Mode == GameMode.Sprint40L)
+        {
+            _statsCard.SetPrimarySub("LINES", $"{_game.LinesCleared} / 40");
+        }
+
         _levelVal.Text = $"Lv.{_game.Level}";
         _linesVal.Text = _game.Mode == GameMode.Sprint40L
             ? $"{_game.LinesCleared} / 40"
@@ -529,61 +527,63 @@ public sealed partial class SinglePlayerController : Control
         };
         topBar.AddChild(settingsBtn);
 
-        // Main Play Area
-        var center = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
-        root.AddChild(center);
+        // Main Play Area: full-height centered [Gauge + Board + Next4] inside virtual pad safe zone,
+        // with HOLD + default-collapsed score card anchored top-left above the left D-pad.
+        var playArea = new Control { SizeFlagsVertical = SizeFlags.ExpandFill };
+        root.AddChild(playArea);
+
+        var center = new CenterContainer();
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        center.MouseFilter = MouseFilterEnum.Ignore;
+        playArea.AddChild(center);
 
         _playRow = new HBoxContainer();
-        _playRow.AddThemeConstantOverride("separation", 14);
+        _playRow.AddThemeConstantOverride("separation", 12);
         center.AddChild(_playRow);
 
-        // Left: Hold Box
-        var leftCol = new VBoxContainer();
-        leftCol.AddThemeConstantOverride("separation", 12);
-        _playRow.AddChild(leftCol);
-
-        _holdPreview = new PiecePreviewControl { CustomMinimumSize = new Vector2(130f, 120f) };
-        _holdPreview.Configure("HOLD", 22f);
-        leftCol.AddChild(_holdPreview);
-
         // Garbage Gauge (R12)
-        _garbageGauge = new GarbageGauge { CustomMinimumSize = new Vector2(36f, 608f) };
+        _garbageGauge = new GarbageGauge { CustomMinimumSize = new Vector2(36f, 624f) };
         _playRow.AddChild(_garbageGauge);
 
-        // Center: BoardRenderer (10x20 + 2-row spawn dashed Next[0])
-        _boardRenderer = new BoardRenderer { CustomMinimumSize = new Vector2(336f, 628f) };
+        // Center: BoardRenderer (10x20 + 2-row spawn dashed Next[0]), stays full height
+        _boardRenderer = new BoardRenderer { CustomMinimumSize = new Vector2(344f, 648f) };
         _playRow.AddChild(_boardRenderer);
 
-        // Right: Next 4 queue (R8) + Stats Card
-        _nextPreview = new PiecePreviewControl { CustomMinimumSize = new Vector2(136f, 380f) };
+        // Right of board: Next 4 queue (R8)
+        _nextPreview = new PiecePreviewControl
+        {
+            CustomMinimumSize = new Vector2(136f, 380f),
+            SizeFlagsVertical = SizeFlags.ShrinkBegin,
+        };
         _nextPreview.Configure("NEXT 1-4", 20f);
-        var rightCol = new VBoxContainer();
-        rightCol.AddThemeConstantOverride("separation", 14);
-        rightCol.AddChild(_nextPreview);
+        _playRow.AddChild(_nextPreview);
 
-        _statsPanel = new PanelContainer { CustomMinimumSize = new Vector2(190f, 0f) };
-        _statsPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 8));
-        var statsMargin = new MarginContainer();
-        statsMargin.AddThemeConstantOverride("margin_left", 16);
-        statsMargin.AddThemeConstantOverride("margin_right", 16);
-        statsMargin.AddThemeConstantOverride("margin_top", 12);
-        statsMargin.AddThemeConstantOverride("margin_bottom", 12);
-        _statsPanel.AddChild(statsMargin);
+        // Top-Left corner (above left D-pad): Hold + Collapsible Score Card (default collapsed)
+        var topLeft = new VBoxContainer
+        {
+            OffsetLeft = 24f,
+            OffsetTop = 8f,
+            OffsetRight = 248f,
+        };
+        topLeft.AddThemeConstantOverride("separation", 10);
+        playArea.AddChild(topLeft);
 
-        var sv = new VBoxContainer();
-        sv.AddThemeConstantOverride("separation", 8);
-        statsMargin.AddChild(sv);
+        _holdPreview = new PiecePreviewControl
+        {
+            CustomMinimumSize = new Vector2(130f, 114f),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+        };
+        _holdPreview.Configure("HOLD", 22f);
+        topLeft.AddChild(_holdPreview);
 
-        _scoreVal = AddStatRow(sv, "SCORE", "0", ThemePalette.TextPrimary);
-        _levelVal = AddStatRow(sv, "LEVEL", "Lv.1", ThemePalette.CounterCyan);
-        _linesVal = AddStatRow(sv, "LINES", "0", ThemePalette.TextPrimary);
-        _ppsVal = AddStatRow(sv, "PPS", "0.00", ThemePalette.TextPrimary);
-        _tspinVal = AddStatRow(sv, "T-SPIN", "0", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.25f));
-        _comboVal = AddStatRow(sv, "COMBO", "--", ThemePalette.WarnYellow);
-        _bestVal = AddStatRow(sv, "BEST", "0", ThemePalette.AccentGold);
-
-        _playRow.AddChild(rightCol);
-        _playRow.AddChild(_statsPanel);
+        _statsCard = new CollapsibleStatsCard { Name = "CollapsibleStatsCard" };
+        _levelVal = _statsCard.AddDetailItem("LEVEL", "Lv.1", ThemePalette.CounterCyan);
+        _linesVal = _statsCard.AddDetailItem("LINES", "0", ThemePalette.TextPrimary);
+        _ppsVal = _statsCard.AddDetailItem("PPS", "0.00", ThemePalette.TextPrimary);
+        _tspinVal = _statsCard.AddDetailItem("T-SPIN", "0", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.25f));
+        _comboVal = _statsCard.AddDetailItem("COMBO", "--", ThemePalette.WarnYellow);
+        _bestVal = _statsCard.AddDetailItem("BEST", "0", ThemePalette.AccentGold);
+        topLeft.AddChild(_statsCard);
 
         // Multi-touch Virtual Pad (R6) — placed above play area and below modal overlays
         _virtualPad = new VirtualPad { Name = "VirtualPad", Visible = false };
@@ -638,20 +638,6 @@ public sealed partial class SinglePlayerController : Control
             GetTree().ChangeSceneToFile("res://Scenes/MainMenu.tscn");
         };
         resBox.AddChild(resMenuBtn);
-    }
-
-    private static Label AddStatRow(VBoxContainer parent, string key, string value, Color valueColor)
-    {
-        var k = new Label { Text = key };
-        k.AddThemeFontSizeOverride("font_size", 12);
-        k.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
-        parent.AddChild(k);
-
-        var v = new Label { Text = value };
-        v.AddThemeFontSizeOverride("font_size", 22);
-        v.AddThemeColorOverride("font_color", valueColor);
-        parent.AddChild(v);
-        return v;
     }
 
     private Control BuildModalOverlay(out VBoxContainer contentBox, string title, Color titleColor)

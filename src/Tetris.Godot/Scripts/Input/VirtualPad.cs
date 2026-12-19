@@ -228,6 +228,12 @@ public sealed partial class VirtualPad : Control
             DrawRect(inner, btn.Accent.Lightened(0.4f) with { A = 0.24f }, filled: false, width: 1.5f);
         }
 
+        if (!btn.IsDpad)
+        {
+            DrawActionIcon(btn, pressed);
+            return;
+        }
+
         var hasSub = !string.IsNullOrEmpty(btn.SubLabel);
         var primarySize = hasSub ? (int)MathF.Round(rect.Size.Y * 0.30f) : (int)MathF.Round(rect.Size.Y * 0.33f);
         var textColor = pressed ? Colors.White : ThemePalette.TextPrimary with { A = 0.90f };
@@ -257,6 +263,89 @@ public sealed partial class VirtualPad : Control
                 subSize,
                 subColor);
         }
+    }
+
+    private void DrawActionIcon(in PadButtonDef btn, bool pressed)
+    {
+        var center = btn.Rect.GetCenter();
+        var r = btn.Rect.Size.Y * 0.25f;
+        var stroke = Math.Max(2.6f, btn.Rect.Size.Y * 0.048f);
+        var color = pressed ? Colors.White : ThemePalette.TextPrimary with { A = 0.94f };
+        var arrowSize = r * 0.46f;
+
+        switch (btn.Action)
+        {
+            case GameInputAction.Hold:
+            {
+                // Swap / Hold double horizontal arrows (→ over ←)
+                var dy = r * 0.46f;
+                var halfW = r * 0.92f;
+                var topY = center.Y - dy;
+                var botY = center.Y + dy;
+
+                DrawLine(new Vector2(center.X - halfW, topY), new Vector2(center.X + halfW - arrowSize * 0.45f, topY), color, stroke, antialiased: true);
+                DrawArrowHead(new Vector2(center.X + halfW, topY), Vector2.Right, arrowSize, color);
+
+                DrawLine(new Vector2(center.X + halfW, botY), new Vector2(center.X - halfW + arrowSize * 0.45f, botY), color, stroke, antialiased: true);
+                DrawArrowHead(new Vector2(center.X - halfW, botY), Vector2.Left, arrowSize, color);
+                break;
+            }
+            case GameInputAction.Rotate180:
+            {
+                // Dual symmetric 135° curved arrows forming a 180° flip ring
+                var topStart = Mathf.DegToRad(-155f);
+                var topEnd = Mathf.DegToRad(-20f);
+                DrawArc(center, r, topStart, topEnd, 20, color, stroke, antialiased: true);
+                var topTip = center + new Vector2(MathF.Cos(topEnd), MathF.Sin(topEnd)) * r;
+                var topDir = new Vector2(-MathF.Sin(topEnd), MathF.Cos(topEnd));
+                DrawArrowHead(topTip + topDir * (arrowSize * 0.28f), topDir, arrowSize * 0.92f, color);
+
+                var botStart = Mathf.DegToRad(25f);
+                var botEnd = Mathf.DegToRad(160f);
+                DrawArc(center, r, botStart, botEnd, 20, color, stroke, antialiased: true);
+                var botTip = center + new Vector2(MathF.Cos(botEnd), MathF.Sin(botEnd)) * r;
+                var botDir = new Vector2(-MathF.Sin(botEnd), MathF.Cos(botEnd));
+                DrawArrowHead(botTip + botDir * (arrowSize * 0.28f), botDir, arrowSize * 0.92f, color);
+                break;
+            }
+            case GameInputAction.RotateCw:
+            {
+                // Clockwise ~260° arc with solid arrowhead at end
+                var start = Mathf.DegToRad(140f);
+                var end = Mathf.DegToRad(400f);
+                DrawArc(center, r, start, end, 32, color, stroke, antialiased: true);
+                var tip = center + new Vector2(MathF.Cos(end), MathF.Sin(end)) * r;
+                var dir = new Vector2(-MathF.Sin(end), MathF.Cos(end));
+                DrawArrowHead(tip + dir * (arrowSize * 0.30f), dir, arrowSize, color);
+                break;
+            }
+            case GameInputAction.RotateCcw:
+            {
+                // Counter-clockwise ~260° arc (mirrored RotateCw) with solid arrowhead at end
+                var start = Mathf.DegToRad(40f);
+                var end = Mathf.DegToRad(-220f);
+                DrawArc(center, r, end, start, 32, color, stroke, antialiased: true);
+                var tip = center + new Vector2(MathF.Cos(end), MathF.Sin(end)) * r;
+                var dir = new Vector2(MathF.Sin(end), -MathF.Cos(end));
+                DrawArrowHead(tip + dir * (arrowSize * 0.30f), dir, arrowSize, color);
+                break;
+            }
+        }
+    }
+
+    private void DrawArrowHead(Vector2 tip, Vector2 unitDir, float size, Color color)
+    {
+        var dir = unitDir.Normalized();
+        var perp = new Vector2(-dir.Y, dir.X);
+        var halfBase = size * 0.62f;
+        var baseCenter = tip - dir * size;
+        Vector2[] pts =
+        [
+            tip,
+            baseCenter + perp * halfBase,
+            baseCenter - perp * halfBase,
+        ];
+        DrawPolygon(pts, [color]);
     }
 
     private void HandlePointerDrag(int pointerId, GameInputAction current, Vector2 pos)
@@ -414,12 +503,12 @@ public sealed partial class VirtualPad : Control
         var dpadLeft = new Rect2(leftCenterX - unit * 1.5f - gap, midY, unit, unit);
         var dpadRight = new Rect2(leftCenterX + unit * 0.5f + gap, midY, unit, unit);
 
-        // Right 4 action buttons (diamond layout in bottom-right thumb zone)
+        // Right 4 action buttons (diamond layout, pure vector icons without text)
         var rightCenterX = size.X - marginX - unit * 1.5f - gap;
-        var actCw = new Rect2(rightCenterX - unit * 0.5f, topY, unit, unit);
-        var actHold = new Rect2(rightCenterX - unit * 0.5f, bottomY, unit, unit);
-        var actCcw = new Rect2(rightCenterX - unit * 1.5f - gap, midY, unit, unit);
-        var act180 = new Rect2(rightCenterX + unit * 0.5f + gap, midY, unit, unit);
+        var actTop = new Rect2(rightCenterX - unit * 0.5f, topY, unit, unit);
+        var actBottom = new Rect2(rightCenterX - unit * 0.5f, bottomY, unit, unit);
+        var actLeft = new Rect2(rightCenterX - unit * 1.5f - gap, midY, unit, unit);
+        var actRight = new Rect2(rightCenterX + unit * 0.5f + gap, midY, unit, unit);
 
         var moveColor = ThemePalette.BorderAccent;
         _buttons =
@@ -429,10 +518,10 @@ public sealed partial class VirtualPad : Control
             new PadButtonDef(GameInputAction.MoveLeft, "◀", "", moveColor, true, dpadLeft),
             new PadButtonDef(GameInputAction.MoveRight, "▶", "", moveColor, true, dpadRight),
 
-            new PadButtonDef(GameInputAction.RotateCw, "↻", "CW", ThemePalette.AccentGold, false, actCw),
-            new PadButtonDef(GameInputAction.RotateCcw, "↺", "CCW", ThemePalette.CounterCyan, false, actCcw),
-            new PadButtonDef(GameInputAction.Rotate180, "180°", "", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.2f), false, act180),
-            new PadButtonDef(GameInputAction.Hold, "HOLD", "", ThemePalette.WarnYellow, false, actHold),
+            new PadButtonDef(GameInputAction.Hold, "", "", ThemePalette.WarnYellow, false, actTop),
+            new PadButtonDef(GameInputAction.Rotate180, "", "", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.2f), false, actLeft),
+            new PadButtonDef(GameInputAction.RotateCw, "", "", ThemePalette.AccentGold, false, actRight),
+            new PadButtonDef(GameInputAction.RotateCcw, "", "", ThemePalette.CounterCyan, false, actBottom),
         ];
     }
 }
