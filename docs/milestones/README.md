@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | [M1](M1-工程骨架与AOT基准对齐.md) | 工程骨架与 AOT 基准对齐 | 工程底座 | 已完成 | `Tetris.sln` 构建/单测/依赖守卫跑通；Godot 4.8 `.csproj` 与 `export_presets.cfg` 对齐 AOT 规范；`godot_ai` 本地就绪且被 gitignore/导出排除；Android NativeAOT Release APK 导出冒烟通过 |
 | M2 | 纯 C# 核心引擎 + 单元测试 | R1(核心), R4, R7, R8, R10, R11(计算), R13 | 已完成 | 规则、SRS/180° 踢墙、T-Spin/Mini、Hold、Ghost、垃圾行抵消与顶起上限全部有通过的单测 |
-| M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12, R15(单人) | 待开始 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条、主棋盘濒危红色外发光双级闪烁与 `ChiptuneBgm` 齐备 |
+| M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12, R15(单人) | 已完成 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条、主棋盘濒危红色外发光双级闪烁与 `ChiptuneBgm` 齐备 |
 | M4 | 多端输入系统（键盘/手柄/虚拟按键） | R5, R6 | 待开始 | DAS/ARR/SDF 可调；左右 4+4 多点触控可用；手柄连接自动隐藏虚拟按键并居中放大棋盘 |
 | M5 | 局域网 UDP 自动发现与 1v1 ENet 对战 | R2, R3, R11, R12, R13, R14, R15(联机) | 待开始 | 热点直连与同 Wi-Fi 自动发现房间 + 手动 IP 兜底；1v1 实时小窗、攻防弹道/抵消爆闪/受击红晕、对手濒危红边、顶起与结算/重开跑通 |
 | M6 | Android NativeAOT Release 发布与真机验收 | R1–R15 全量 | 待开始 | Android `linux-bionic-arm64` Release APK（`E:\learn\keys` 签名）通过真机/热点联机验收；Windows 以开发测试为主 |

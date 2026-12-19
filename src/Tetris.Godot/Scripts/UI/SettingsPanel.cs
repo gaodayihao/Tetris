@@ -1,0 +1,230 @@
+using Godot;
+using Tetris.Godot.Persistence;
+using Tetris.Godot.Render;
+
+namespace Tetris.Godot.UI;
+
+public sealed partial class SettingsPanel : Control
+{
+    private SettingsData _settings = new();
+    private HSlider _bgmSlider = null!;
+    private HSlider _sfxSlider = null!;
+    private CheckButton _bgmMute = null!;
+    private CheckButton _sfxMute = null!;
+    private HSlider _dasSlider = null!;
+    private HSlider _arrSlider = null!;
+    private OptionButton _sdfOption = null!;
+    private CheckButton _forcePad = null!;
+    private Label _bgmVal = null!;
+    private Label _sfxVal = null!;
+    private Label _dasVal = null!;
+    private Label _arrVal = null!;
+
+    public event Action<SettingsData>? SettingsChanged;
+    public event Action? Closed;
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        Visible = false;
+
+        var backdrop = new ColorRect
+        {
+            Color = new Color(0f, 0f, 0f, 0.72f),
+        };
+        backdrop.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(backdrop);
+
+        var center = new CenterContainer();
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(center);
+
+        var panel = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(520f, 460f),
+        };
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 12));
+        center.AddChild(panel);
+
+        var margin = new MarginContainer();
+        margin.AddThemeConstantOverride("margin_left", 28);
+        margin.AddThemeConstantOverride("margin_right", 28);
+        margin.AddThemeConstantOverride("margin_top", 22);
+        margin.AddThemeConstantOverride("margin_bottom", 22);
+        panel.AddChild(margin);
+
+        var vbox = new VBoxContainer();
+        vbox.AddThemeConstantOverride("separation", 12);
+        margin.AddChild(vbox);
+
+        var title = new Label
+        {
+            Text = "设置",
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        title.AddThemeFontSizeOverride("font_size", 24);
+        title.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        vbox.AddChild(title);
+
+        (_bgmSlider, _bgmVal) = AddSliderRow(vbox, "BGM 音量", 0, 100, 1, v =>
+        {
+            _settings.BgmVolume = (float)(v / 100.0);
+            _bgmVal.Text = $"{(int)v}%";
+            EmitChanged();
+        });
+        _bgmMute = AddToggleRow(vbox, "BGM 静音", on =>
+        {
+            _settings.BgmMuted = on;
+            EmitChanged();
+        });
+
+        (_sfxSlider, _sfxVal) = AddSliderRow(vbox, "音效音量", 0, 100, 1, v =>
+        {
+            _settings.SfxVolume = (float)(v / 100.0);
+            _sfxVal.Text = $"{(int)v}%";
+            EmitChanged();
+        });
+        _sfxMute = AddToggleRow(vbox, "音效静音", on =>
+        {
+            _settings.SfxMuted = on;
+            EmitChanged();
+        });
+
+        (_dasSlider, _dasVal) = AddSliderRow(vbox, "DAS 延迟", 50, 300, 5, v =>
+        {
+            _settings.DasMs = (int)v;
+            _dasVal.Text = $"{(int)v} ms";
+            EmitChanged();
+        });
+        (_arrSlider, _arrVal) = AddSliderRow(vbox, "ARR 重复", 0, 100, 1, v =>
+        {
+            _settings.ArrMs = (int)v;
+            _arrVal.Text = v <= 0 ? "0 ms (瞬移)" : $"{(int)v} ms";
+            EmitChanged();
+        });
+
+        var sdfRow = new HBoxContainer();
+        sdfRow.AddThemeConstantOverride("separation", 12);
+        var sdfLbl = new Label { Text = "软降倍率 (SDF)", CustomMinimumSize = new Vector2(150f, 0f) };
+        sdfLbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        sdfRow.AddChild(sdfLbl);
+        _sdfOption = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _sdfOption.AddItem("5×", 5);
+        _sdfOption.AddItem("10×", 10);
+        _sdfOption.AddItem("20× (默认)", 20);
+        _sdfOption.AddItem("∞ 瞬降", 0);
+        _sdfOption.ItemSelected += idx =>
+        {
+            _settings.SoftDropFactor = _sdfOption.GetItemId((int)idx);
+            EmitChanged();
+        };
+        sdfRow.AddChild(_sdfOption);
+        vbox.AddChild(sdfRow);
+
+        _forcePad = AddToggleRow(vbox, "强制显示虚拟按键 (PC调试)", on =>
+        {
+            _settings.ForceShowVirtualPad = on;
+            EmitChanged();
+        });
+
+        var spacer = new Control { SizeFlagsVertical = SizeFlags.ExpandFill };
+        vbox.AddChild(spacer);
+
+        var closeBtn = ThemePalette.MakeStyledButton("完成", ThemePalette.BorderAccent, 18);
+        closeBtn.CustomMinimumSize = new Vector2(180f, 44f);
+        closeBtn.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        closeBtn.Pressed += () =>
+        {
+            Visible = false;
+            Closed?.Invoke();
+        };
+        vbox.AddChild(closeBtn);
+    }
+
+    public void Open(SettingsData settings)
+    {
+        _settings = settings;
+        _bgmSlider.SetValueNoSignal(Math.Round(settings.BgmVolume * 100f));
+        _bgmVal.Text = $"{(int)Math.Round(settings.BgmVolume * 100f)}%";
+        _bgmMute.SetPressedNoSignal(settings.BgmMuted);
+
+        _sfxSlider.SetValueNoSignal(Math.Round(settings.SfxVolume * 100f));
+        _sfxVal.Text = $"{(int)Math.Round(settings.SfxVolume * 100f)}%";
+        _sfxMute.SetPressedNoSignal(settings.SfxMuted);
+
+        _dasSlider.SetValueNoSignal(settings.DasMs);
+        _dasVal.Text = $"{settings.DasMs} ms";
+
+        _arrSlider.SetValueNoSignal(settings.ArrMs);
+        _arrVal.Text = settings.ArrMs <= 0 ? "0 ms (瞬移)" : $"{settings.ArrMs} ms";
+
+        var sdfIndex = settings.SoftDropFactor switch
+        {
+            5 => 0,
+            10 => 1,
+            20 => 2,
+            0 => 3,
+            _ => 2,
+        };
+        _sdfOption.Select(sdfIndex);
+        _forcePad.SetPressedNoSignal(settings.ForceShowVirtualPad);
+        Visible = true;
+    }
+
+    private void EmitChanged()
+    {
+        SettingsStore.Save(_settings);
+        SettingsChanged?.Invoke(_settings);
+    }
+
+    private static (HSlider Slider, Label ValueLabel) AddSliderRow(
+        VBoxContainer parent,
+        string labelText,
+        double min,
+        double max,
+        double step,
+        Action<double> onChanged)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 12);
+
+        var lbl = new Label { Text = labelText, CustomMinimumSize = new Vector2(150f, 0f) };
+        lbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        row.AddChild(lbl);
+
+        var slider = new HSlider
+        {
+            MinValue = min,
+            MaxValue = max,
+            Step = step,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            SizeFlagsVertical = SizeFlags.ShrinkCenter,
+        };
+        slider.ValueChanged += v => onChanged(v);
+        row.AddChild(slider);
+
+        var valLbl = new Label
+        {
+            CustomMinimumSize = new Vector2(88f, 0f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        valLbl.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        row.AddChild(valLbl);
+
+        parent.AddChild(row);
+        return (slider, valLbl);
+    }
+
+    private static CheckButton AddToggleRow(VBoxContainer parent, string text, Action<bool> onToggled)
+    {
+        var toggle = new CheckButton
+        {
+            Text = text,
+            FocusMode = FocusModeEnum.None,
+        };
+        toggle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        toggle.Toggled += on => onToggled(on);
+        parent.AddChild(toggle);
+        return toggle;
+    }
+}

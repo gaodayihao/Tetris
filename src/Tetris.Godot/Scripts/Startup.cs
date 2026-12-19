@@ -21,6 +21,7 @@ public partial class Startup : Control
         else
         {
             GD.Print("TETRIS READY");
+            GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://Scenes/MainMenu.tscn");
         }
     }
 
