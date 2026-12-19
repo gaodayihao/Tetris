@@ -1,17 +1,17 @@
 # 一期里程碑与验收计划（M1–M6）
 
-需求基线见 [DESIGN.md](../DESIGN.md)（`R1`–`R13`），网络协议见 [network-protocol.md](../specs/network-protocol.md)，工程与 AOT 配方见 [development.md](../development.md)。本表为里程碑状态唯一权威。
+需求基线见 [DESIGN.md](../DESIGN.md)（`R1`–`R15`），网络协议见 [network-protocol.md](../specs/network-protocol.md)，工程与 AOT 配方见 [development.md](../development.md)。本表为里程碑状态唯一权威。
 
 ## 总览
 
 | 里程碑 | 名称 | 覆盖需求 | 状态 | 核心出口判据 |
 |---|---|---|---|---|
-| [M1](M1-工程骨架与AOT基准对齐.md) | 工程骨架与 AOT 基准对齐 | 工程底座 | 进行中（待补 Windows 4.8 导出模板复验 AOT） | `Tetris.sln` 构建/单测/依赖守卫跑通；Godot 4.8 `.csproj` 与 `export_presets.cfg` 对齐 AOT 规范；`godot_ai` 本地就绪且被 gitignore/导出排除；Windows AOT `--smoke` 冒烟通过 |
+| [M1](M1-工程骨架与AOT基准对齐.md) | 工程骨架与 AOT 基准对齐 | 工程底座 | 已完成 | `Tetris.sln` 构建/单测/依赖守卫跑通；Godot 4.8 `.csproj` 与 `export_presets.cfg` 对齐 AOT 规范；`godot_ai` 本地就绪且被 gitignore/导出排除；Android NativeAOT Release APK 导出冒烟通过 |
 | M2 | 纯 C# 核心引擎 + 单元测试 | R1(核心), R4, R7, R8, R10, R11(计算), R13 | 待开始 | 规则、SRS/180° 踢墙、T-Spin/Mini、Hold、Ghost、垃圾行抵消与顶起上限全部有通过的单测 |
-| M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12 | 待开始 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条与音效齐备 |
+| M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12, R15(单人) | 待开始 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条、主棋盘濒危红色外发光双级闪烁与 `ChiptuneBgm` 齐备 |
 | M4 | 多端输入系统（键盘/手柄/虚拟按键） | R5, R6 | 待开始 | DAS/ARR/SDF 可调；左右 4+4 多点触控可用；手柄连接自动隐藏虚拟按键并居中放大棋盘 |
-| M5 | 局域网 UDP 自动发现与 1v1 ENet 对战 | R2, R3, R11, R12, R13 | 待开始 | 热点直连与同 Wi-Fi 自动发现房间 + 手动 IP 兜底；1v1 实时小窗、攻击抵消、顶起与结算/重开跑通 |
-| M6 | PC AOT & Android AOT 打包验收 | R1–R13 全量 | 待开始 | Windows NativeAOT 与 Android `linux-bionic-arm64` APK 导出并通过真机/联机验收 |
+| M5 | 局域网 UDP 自动发现与 1v1 ENet 对战 | R2, R3, R11, R12, R13, R14, R15(联机) | 待开始 | 热点直连与同 Wi-Fi 自动发现房间 + 手动 IP 兜底；1v1 实时小窗、攻防弹道/抵消爆闪/受击红晕、对手濒危红边、顶起与结算/重开跑通 |
+| M6 | Android NativeAOT Release 发布与真机验收 | R1–R15 全量 | 待开始 | Android `linux-bionic-arm64` Release APK（`E:\learn\keys` 签名）通过真机/热点联机验收；Windows 以开发测试为主 |
 
 ---
 
@@ -30,7 +30,8 @@
   - `dotnet build Tetris.sln` 退出码 0（零警告，含 `TreatWarningsAsErrors=true`）。
   - `dotnet test Tetris.sln` 退出码 0（`AssemblyDependencyTests` 验证 `Tetris.Core` 未引用 `GodotSharp`、`System.Net`、`System.Security.Cryptography`）。
   - `git status` 不追踪 `addons/godot_ai/`；Godot MCP 探活正常。
-  - Windows Desktop 最小 NativeAOT 导出冒烟通过（数据目录无托管 dll、`--smoke` 退出码 0）。
+  - Windows headless JIT `--smoke` 退出码 0（开发测试烟测）。
+  - Android NativeAOT（`linux-bionic-arm64`）Release APK 导出冒烟通过（签名 keystore 存放在仓外 `E:\learn\keys\`，环境变量注入；APK 含原生 `.so` 且不含托管 `Tetris.*.dll` / `addons/godot_ai/`）。
 
 ## M2：纯 C# 核心方块引擎 + 单元测试
 
@@ -54,11 +55,11 @@
   - 主菜单（单人马拉松 / 40L Sprint / 局域网对战 / 设置）。
   - `BoardRenderer`：10×20 可见网格 + 顶端 2 行出生区虚线 `Next[0]` 轮廓（受阻变红预警，`R9`）+ 空心 Ghost 落点（`R10`）+ 霓虹微发光方块。
   - 侧边栏：左侧 `Hold` 框与 `GarbageGauge` 垃圾行预警条（`R12`，含 8 行上限刻度线）；右侧 `Next[0..3]` 预览列表（`R8`）与模式统计卡片。
-  - 特效与音频：Hard Drop 拖影、消行闪烁、T-Spin/B2B/Combo/PC 飘字、微震动、程序化 PCM 音效、`ChiptuneBgm`（FC 8-bit 4 声道代码合成经典《货郎》BGM，含高堆叠加速变奏与 BGM/SFX 独立音量/静音设置）。
+  - 特效与音频：Hard Drop 拖影、消行闪烁、T-Spin/B2B/Combo/PC 飘字、微震动、主棋盘濒危红色外发光双级闪烁（`R15`）、程序化 PCM 音效、`ChiptuneBgm`（FC 8-bit 4 声道代码合成经典《货郎》BGM，含高堆叠加速变奏与 BGM/SFX 独立音量/静音设置）。
   - AOT 安全本地存档：`user://records.json`（最高分/最佳 40L 时间/最佳 PPS）与 `user://settings.json`。
 - **验收标准**：
   - PC 端可流畅游玩马拉松（升级加速、Top-Out 结算、重开）与 40L Sprint（消满 40 行立即结束并保存最佳成绩）。
-  - 目视核验 `R8`（下 4 个方块）、`R9`（棋盘顶端虚线 Next 1）、`R10`（空心 Ghost）、`R12`（预警条组件可响应调试注入垃圾行）均清晰无遮挡。
+  - 目视核验 `R8`（下 4 个方块）、`R9`（棋盘顶端虚线 Next 1）、`R10`（空心 Ghost）、`R12`（预警条组件可响应调试注入垃圾行）、`R15`（堆叠达 15/17 行或 Next1 受阻时四周红色外发光双级闪烁）均清晰无遮挡。
   - `ChiptuneBgm` 可无缝循环播放 4 声道《货郎》旋律，高堆叠（最高行 `>= 15`）时触发加速，暂停/Top-Out 与 BGM/SFX 独立音量/静音开关均生效。
 
 ## M4：多端输入系统（键盘 + 手柄 + Android 虚拟按键）
@@ -80,20 +81,19 @@
   - `LanDiscovery`：多网卡 IPv4 定向广播（`ip | ~mask`）+ `255.255.255.255` 兜底（端口 `47888`），`senderIp` 取自包源地址，3.5s 过期清理。
   - `LanLobby` 场景：创建房间、自动刷新房间列表、手动输入 IP + 端口直连兜底、双方 Ready 状态。
   - `ENetMatchSession`：Channel 0 可靠消息（握手、开局倒计时、垃圾行攻击、Top-Out、结算、Rematch、心跳超时）与 Channel 1 快照同步（`BoardSnapshot` 约 15–20 Hz）。
-  - `VersusMatch` 场景：主棋盘 + 对手缩略棋盘（含当前方块、Hold、分数、行数、连击、对手垃圾预警）+ 攻击/抵消飘字与 KO 结算/一键再来一局。
+  - `VersusMatch` 场景：主棋盘 + 对手缩略棋盘（含当前方块、Hold、分数、行数、连击、对手垃圾预警与对手濒危红边 `R15`）+ 攻防能量弹道/抵消爆闪/受击红晕微震（`R14`）+ KO 结算/一键再来一局。
 - **验收标准**：
   - 同机双开（或两台 PC）在同一 Wi-Fi 下可自动发现并完成多局 1v1 对战（包含消行攻击、抵消、顶起与 Top-Out 结算、Rematch）。
   - 热点环境（手机 A 开热点，设备 B 连接热点）实测自动发现房间并完成对战；手动 IP 直连可用。
+  - 1v1 对战中能清晰看出发出攻击（能量弹道飞向对手）、抵消（预警条青白爆闪）、被攻击/顶起（预警条红闪 + 红晕微震）与双方濒危红光预警（含叠加待顶起垃圾行）。
   - 一方强退或断网 5s 内另一方正确收到断线提示并可返回大厅，不卡死。
 
-## M6：PC AOT & Android AOT 打包验收
+## M6：Android NativeAOT Release 发布与真机验收
 
-- **目标**：产出可独立运行的 Windows NativeAOT 包与 Android `linux-bionic-arm64` APK，完成全需求端到端验收。
+- **目标**：产出使用仓外 `E:\learn\keys\` 签名的 Android `linux-bionic-arm64` Release APK，完成 `R1`–`R15` 全需求端到端真机验收（一期 Windows 以开发测试为主，导出为可选项）。
 - **交付物**：
-  - `build/windows/` Windows NativeAOT 导出产物。
-  - `build/android/` Android NativeAOT APK（`arm64-v8a`）。
+  - `build/android/` Android NativeAOT Release APK（`arm64-v8a`，已签名）。
 - **验收标准**：
-  - PC 导出数据目录不含 `coreclr.dll`、`hostfxr.dll`、`GodotSharp.dll`，可独立启动运行单人与联机。
-  - Android APK `lib/arm64-v8a/` 含原生 `.so` 且不含 `Tetris.Godot.dll` / `Tetris.Core.dll` 托管程序集。
+  - Android APK `lib/arm64-v8a/` 含原生 `.so` 且不含 `Tetris.Godot.dll` / `Tetris.Core.dll` 托管程序集与 `addons/godot_ai/`。
   - Android 真机 `adb logcat` 无 `libc.so abort` 或未捕获异常（`libmonosgen-2.0.so` 探测告警除外）。
-  - 真机逐项通过 `R1`–`R13` 检查清单（含蓝牙手柄接入隐藏虚拟按键、双机热点联机对战与垃圾行机制）。
+  - 真机逐项通过 `R1`–`R15` 检查清单（含蓝牙手柄接入隐藏虚拟按键、双机热点联机对战、攻防特效、濒危红光闪烁与垃圾行机制）。

@@ -9,3 +9,6 @@ build/
 src/Tetris.Godot/addons/godot_ai/
 src/Tetris.Godot/addons/.godot_ai_update/
 src/Tetris.Godot/android/
+*.keystore
+*.jks
+export_credentials.cfg

@@ -1,8 +1,8 @@
 # 一期设计基线（DESIGN）
 
-本文是一期项目的需求与设计唯一基线。任何工程师或 Agent 接手时，必须以本文的 `R1`–`R13` 需求编号、规则数值、攻击表、输入映射与界面约束为准；网络包字节布局与房间状态机见 [network-protocol.md](specs/network-protocol.md)，AOT 工具链与验证分层见 [development.md](development.md)，排期与验收判据见 [milestones/README.md](milestones/README.md)。
+本文是一期项目的需求与设计唯一基线。任何工程师或 Agent 接手时，必须以本文的 `R1`–`R15` 需求编号、规则数值、攻击表、输入映射与界面约束为准；网络包字节布局与房间状态机见 [network-protocol.md](specs/network-protocol.md)，AOT 工具链与验证分层见 [development.md](development.md)，排期与验收判据见 [milestones/README.md](milestones/README.md)。
 
-## 1. 一期需求追踪矩阵（R1–R13）
+## 1. 一期需求追踪矩阵（R1–R15）
 
 | 编号 | 需求描述 | 归属模块 | 设计章节 | 里程碑 |
 |---|---|---|---|---|
@@ -19,6 +19,8 @@
 | R11 | 联机对战时按消行技巧向对手发送垃圾行惩罚，支持消行抵消、B2B、Combo、PC | `Tetris.Core` / `Network` | [§4](#4-对战攻击与垃圾行机制r11r12r13) | M2, M5 |
 | R12 | 玩家可以预知将有多少垃圾行生成（预警条 + 数字显示） | `Tetris.Core` / `Render` | [§4.4](#44-垃圾行预警条r12) | M3, M5 |
 | R13 | 垃圾行在下一个方块周期生成（落块未消行时顶起，单次最多 8 行） | `Tetris.Core` | [§4.3](#43-垃圾行顶起规则r13) | M2, M5 |
+| R14 | 攻击对手、抵消与被对手攻击时提供清晰视觉特效（能量弹道、抵消爆闪、受击红晕与震动） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M5 |
+| R15 | 快要失败时，棋盘四周以红色外发光闪烁提示（按有效危险高度双级闪烁，1v1 对手小窗同步红边预警） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M3, M5 |
 
 ### 一期非目标（Non-Goals）
 
@@ -33,7 +35,7 @@
 
 - 引擎：Godot `4.8.0-stable` Mono（本机路径 `D:\Program Files\Godot_v4.8-stable_mono_win64`）。
 - 目标框架：`net10.0`、`LangVersion=latest`、`Nullable=enable`、`ImplicitUsings=enable`、`TreatWarningsAsErrors=true`。
-- 发布目标：PC（Windows `x86_64` NativeAOT）与 Android（`linux-bionic-arm64` NativeAOT）。
+- 发布目标：一期主打 **Android（`linux-bionic-arm64` NativeAOT Release APK）**；Windows Desktop 以本地开发与测试为主（发布导出为可选项）。
 - AOT 约束与 Godot 工程配置对齐参考项目，具体参数与禁止 API 见 [development.md](development.md)。
 
 ### 2.2 工程与依赖方向
@@ -348,3 +350,12 @@ Godot 窗口拉伸模式统一为 `canvas_items` + `expand`，PC 与 Android 均
     - 声道 4（节奏打击乐）：短促伪随机白噪声（Noise，纯托管 LFSR 实现，零 OpenSSL 依赖）。
   - **播放与动态反馈**：启动时按音符序列预合成为无缝循环的 `AudioStreamWav`（22.05 kHz / 44.1 kHz 16-bit PCM）；标准速度约 `144 BPM`，当棋盘最高行 `>= 15`（危急高堆叠）或高关卡时平滑切换至加速版（约 `172 BPM`）；暂停时自动暂停或衰减；Top-Out 时停止 BGM 并播放 8-bit 结束短音阶。
   - **独立控制**：设置界面提供 BGM 与 SFX 独立音量滑块和静音开关，持久化至 `user://settings.json`（`BgmVolume` / `SfxVolume` / `BgmMuted` / `SfxMuted`）。
+- **攻防与抵消特效（R14）**：
+  - **发出攻击**：消行产生对外攻击时，从消行中心发射高亮能量弹道粒子/光束（1–3 行青金、4+ 行/T-Spin/PC 紫金高亮），沿贝塞尔弧线飞向对手小窗并触发对手小窗边缘受击闪光。
+  - **抵消垃圾行**：攻击抵消待生成垃圾行时，在己方垃圾行预警条位置触发青白色护盾爆闪与 `"-N 抵消"` 飘字。
+  - **被攻击 / 顶起**：收到新垃圾行时预警条红闪脉冲；垃圾行顶起时主棋盘边缘闪过受击红晕并触发轻微向上冲击震动。
+- **濒危红色外发光闪烁（R15）**：
+  - 有效危险高度定义：`effectiveDangerRow = maxOccupiedRow + Math.Min(pendingGarbage, 8)`（单人局 `pendingGarbage = 0`）。
+  - 一级预警（`effectiveDangerRow >= 15`，距顶 ≤ 5 行）：主棋盘四周开启红色外发光呼吸闪烁，并与 `ChiptuneBgm` 加速（约 `172 BPM`）同步联动。
+  - 二级紧急（`effectiveDangerRow >= 17` 或 `Next 1` 虚线预览受阻）：闪烁频率显著加快、外发光强度增强。
+  - 1v1 对手小窗：根据 `BoardSnapshot` 计算对手有效危险高度，满足濒危条件时对手小窗同步显示红色警示外发光边框。

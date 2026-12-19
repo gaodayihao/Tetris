@@ -8,8 +8,11 @@
 |---|---|---|
 | .NET SDK | `10.0.401` (`C:\Program Files\dotnet\sdk`) | 已验证 |
 | Godot Mono | `4.8.0-stable` (`D:\Program Files\Godot_v4.8-stable_mono_win64`) | 控制台程序 `Godot_v4.8-stable_mono_win64_console.exe` |
-| JDK / Android SDK / NDK | OpenJDK 17、Android SDK、NDK r27 | 导出 Android AOT 前在 Godot 编辑器核对路径；优先 NDK r27 以规避 r29 在 `.NET 10` NativeAOT 链接阶段的符号冲突 |
-| Godot 导出模板 | `%APPDATA%\Godot\export_templates\4.8.stable.mono\` | M6 导出验收前须确认 PC 与 Android 模板（及 Android Build Template）已安装 |
+| JDK | OpenJDK 17（`D:\Android\jdk17`） | 已验证（含 `keytool.exe`） |
+| Android SDK | `D:\Android\Sdk` | 已验证 |
+| Android NDK | r27（`D:\Android\Sdk\ndk\27.2.12479018`） | 已验证；优先 NDK r27 以规避 r29 在 `.NET 10` NativeAOT 链接阶段的符号冲突 |
+| Godot 导出模板 | `%APPDATA%\Godot\export_templates\4.8.stable.mono\` | 已含 `android_debug.apk`、`android_release.apk`、`android_source.zip` |
+| 发布签名目录（仓外） | `E:\learn\keys\`（`tetris-release.keystore`） | **严禁入库**；仅通过环境变量注入构建 |
 
 ## 2. 解决方案与 NativeAOT 工程配置
 
@@ -88,7 +91,15 @@ Android `linux-bionic` 只包含 Bionic libc，不含 OpenSSL 与 Android JNI �
   - `dotnet/include_scripts_content=false`、`dotnet/include_debug_symbols=false`（发包）
   - `screen/immersive_mode=true`
   - **必开权限**：`permissions/internet=true`、`permissions/access_network_state=true`、`permissions/access_wifi_state=true`、`permissions/change_wifi_multicast_state=true`
-  - 导出前确保已安装 Android Build Template（位于 `src/Tetris.Godot/android/`，本地生成并加入 `.gitignore`），且在 PowerShell 当前会话把 NDK r27 `toolchains\llvm\prebuilt\windows-x86_64\bin` 置顶到 `Path`。
+  - **签名安全**：Android Release 签名凭据严禁写入 `export_presets.cfg`、脚本源码或提交到 Git；keystore 与密码一律存放在仓外 `E:\learn\keys\`，导出时通过环境变量注入：
+    - `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`（指向 `E:\learn\keys\tetris-release.keystore`）
+    - `GODOT_ANDROID_KEYSTORE_RELEASE_USER`（别名 `tetris`）
+    - `GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD`（从仓外密码文件读取至当前进程环境变量，不回显）
+  - **构建防坑（Godot 4.x）**：
+    - `src/Tetris.Godot/android/build/gradle.properties` 须追加 `org.gradle.daemon=false`，避免 Gradle daemon 在命令行导出时挂起。
+    - Godot 4.8.0 使用 `--headless --export-release "Android"` 可能触发 `Object was deleted while awaiting a callback.` 循环崩溃；执行命令行 Android 导出时**不要加 `--headless`**，直接调用 `Godot_v4.8-stable_mono_win64_console.exe --path ... --export-release "Android" ...`。
+    - 导出日志出现 `[ DONE ] export` 且 APK 已落盘后，Godot 4.8.0 退出阶段可能打印 `ERROR: EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit"` 并挂起不退出（即使已设 `org.gradle.daemon=false`）；确认 `[ DONE ] export` 和 APK 文件写入完成后可安全结束该进程并校验 APK。
+  - 导出前确保已安装 Android Build Template（位于 `src/Tetris.Godot/android/`，本地生成并加入 `.gitignore`），且在 PowerShell 当前会话把 `D:\Android\Sdk\ndk\27.2.12479018\toolchains\llvm\prebuilt\windows-x86_64\bin` 置顶到 `Path` 并设置 `JAVA_HOME=D:\Android\jdk17`。
 
 ## 3. 验证分层（L1 / L2 / L3）
 
@@ -98,7 +109,7 @@ Android `linux-bionic` 只包含 Bionic libc，不含 OpenSSL 与 Android JNI �
 |---|---|---|---|
 | L1 | 构建与核心单测 | `dotnet build Tetris.sln` 与 `dotnet test Tetris.sln` | 每次代码改动与提交前 |
 | L2 | 文档格式与链接 | 检查无 UTF-8 BOM、仅 LF 换行、仓内相对链接可解析、`AGENTS.md` ≤6 KB | 改动 `AGENTS.md` 或 `docs/**` 时 |
-| L3 | PC & Android AOT 导出冒烟 | 确认导出目录无 `coreclr.dll`/`hostfxr.dll`/`GodotSharp.dll`；Android APK `lib/arm64-v8a/` 含 `.so` 且无业务 `.dll`；PC 可独立运行，Android `adb logcat` 无 `libc.so abort` | 里程碑 M1（骨架冒烟）与 M6（发布验收） |
+| L3 | Android NativeAOT Release APK 导出冒烟 | `--export-release "Android"`；断言 APK `lib/arm64-v8a/` 含原生 `.so`、不含 `Tetris.*.dll`、不含 `addons/godot_ai/` 且含发布签名；真机 `adb logcat` 无 `libc.so abort`（Windows 以开发测试为主，导出为可选项） | 里程碑 M1（骨架冒烟）与 M6（发布验收） |
 
 注：Godot 启动时若 `logcat` 出现 `ERROR: Can't open dynamic library: libmonosgen-2.0.so`，属于 Godot 先探测 Mono 再回退 NativeAOT 的预期无害日志，不判失败。
 
