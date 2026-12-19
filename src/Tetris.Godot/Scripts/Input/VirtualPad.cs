@@ -1,0 +1,438 @@
+using Godot;
+using Tetris.Core.Model;
+using Tetris.Godot.Render;
+
+namespace Tetris.Godot.GameInput;
+
+/// <summary>
+/// Landscape 16:9 multi-touch virtual control overlay (R6).
+/// Left: 4-way D-pad (Left/Right/Down=SoftDrop/Up=HardDrop).
+/// Right: 4 action buttons (CCW/CW/180°/Hold).
+/// Tracks independent touch pointer IDs so left and right thumbs operate concurrently.
+/// </summary>
+public sealed partial class VirtualPad : Control
+{
+    private const float HitPadding = 6f;
+    private const int MouseDebugPointerId = -1;
+
+    private readonly struct PadButtonDef
+    {
+        public readonly GameInputAction Action;
+        public readonly string PrimaryLabel;
+        public readonly string SubLabel;
+        public readonly Color Accent;
+        public readonly bool IsDpad;
+        public readonly Rect2 Rect;
+
+        public PadButtonDef(GameInputAction action, string primaryLabel, string subLabel, Color accent, bool isDpad, Rect2 rect)
+        {
+            Action = action;
+            PrimaryLabel = primaryLabel;
+            SubLabel = subLabel;
+            Accent = accent;
+            IsDpad = isDpad;
+            Rect = rect;
+        }
+    }
+
+    private readonly Dictionary<int, GameInputAction> _activePointers = new();
+    private readonly Dictionary<GameInputAction, int> _actionRefCount = new();
+    private PadButtonDef[] _buttons = [];
+    private Vector2 _lastLayoutSize;
+    private bool _hasSeenRealTouch;
+    private bool _inputEnabled = true;
+
+    public bool InputEnabled
+    {
+        get => _inputEnabled;
+        set
+        {
+            if (_inputEnabled == value)
+            {
+                return;
+            }
+
+            _inputEnabled = value;
+            if (!value)
+            {
+                ResetTouches();
+            }
+        }
+    }
+
+    public event Action<GameInputAction, bool>? ActionStateChanged;
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        EnsureLayout();
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationResized)
+        {
+            _lastLayoutSize = Vector2.Zero;
+            EnsureLayout();
+            QueueRedraw();
+        }
+        else if (what == NotificationVisibilityChanged && !Visible)
+        {
+            ResetTouches();
+        }
+    }
+
+    public void ResetTouches()
+    {
+        if (_activePointers.Count == 0 && _actionRefCount.Count == 0)
+        {
+            return;
+        }
+
+        _activePointers.Clear();
+        var activeActions = new List<GameInputAction>();
+        foreach (var kv in _actionRefCount)
+        {
+            if (kv.Value > 0)
+            {
+                activeActions.Add(kv.Key);
+            }
+        }
+
+        _actionRefCount.Clear();
+        foreach (var action in activeActions)
+        {
+            ActionStateChanged?.Invoke(action, false);
+        }
+
+        QueueRedraw();
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (!Visible || !_inputEnabled)
+        {
+            return;
+        }
+
+        EnsureLayout();
+
+        if (@event is InputEventScreenTouch touch)
+        {
+            _hasSeenRealTouch = true;
+            if (touch.Pressed)
+            {
+                if (TryHitButton(touch.Position, allowAll: true, out var btn))
+                {
+                    SetPointerAction(touch.Index, btn.Action);
+                    GetViewport().SetInputAsHandled();
+                }
+            }
+            else if (ReleasePointer(touch.Index))
+            {
+                GetViewport().SetInputAsHandled();
+            }
+
+            return;
+        }
+
+        if (@event is InputEventScreenDrag drag)
+        {
+            _hasSeenRealTouch = true;
+            if (_activePointers.TryGetValue(drag.Index, out var current))
+            {
+                HandlePointerDrag(drag.Index, current, drag.Position);
+                GetViewport().SetInputAsHandled();
+            }
+
+            return;
+        }
+
+        // PC debug fallback only (never active on Android/mobile or after real touch, and ignores emulated touch Device == -1)
+        if (_hasSeenRealTouch || OS.HasFeature("android") || OS.HasFeature("mobile"))
+        {
+            return;
+        }
+
+        if (@event is InputEventMouseButton mouseBtn && mouseBtn.ButtonIndex == MouseButton.Left && mouseBtn.Device != -1)
+        {
+            if (mouseBtn.Pressed)
+            {
+                if (TryHitButton(mouseBtn.Position, allowAll: true, out var btn))
+                {
+                    SetPointerAction(MouseDebugPointerId, btn.Action);
+                    GetViewport().SetInputAsHandled();
+                }
+            }
+            else if (ReleasePointer(MouseDebugPointerId))
+            {
+                GetViewport().SetInputAsHandled();
+            }
+        }
+        else if (@event is InputEventMouseMotion motion && motion.Device != -1)
+        {
+            if (_activePointers.TryGetValue(MouseDebugPointerId, out var current))
+            {
+                HandlePointerDrag(MouseDebugPointerId, current, motion.Position);
+            }
+        }
+    }
+
+    public override void _Draw()
+    {
+        EnsureLayout();
+        var font = ThemeDB.FallbackFont;
+
+        for (var i = 0; i < _buttons.Length; i++)
+        {
+            var btn = _buttons[i];
+            var pressed = IsActionPressed(btn.Action);
+            DrawVirtualButton(font, btn, pressed);
+        }
+    }
+
+    private void DrawVirtualButton(Font font, in PadButtonDef btn, bool pressed)
+    {
+        var rect = btn.Rect;
+        var radius = 14;
+
+        var fill = pressed
+            ? btn.Accent with { A = 0.42f }
+            : new Color(0.08f, 0.11f, 0.17f, 0.56f);
+        var border = pressed
+            ? btn.Accent.Lightened(0.25f) with { A = 0.96f }
+            : btn.Accent with { A = 0.55f };
+
+        var style = new StyleBoxFlat
+        {
+            BgColor = fill,
+            BorderColor = border,
+            BorderWidthLeft = pressed ? 3 : 2,
+            BorderWidthRight = pressed ? 3 : 2,
+            BorderWidthTop = pressed ? 3 : 2,
+            BorderWidthBottom = pressed ? 3 : 2,
+            CornerRadiusTopLeft = radius,
+            CornerRadiusTopRight = radius,
+            CornerRadiusBottomLeft = radius,
+            CornerRadiusBottomRight = radius,
+            ShadowColor = pressed ? btn.Accent with { A = 0.45f } : new Color(0f, 0f, 0f, 0.28f),
+            ShadowSize = pressed ? 8 : 3,
+        };
+
+        DrawStyleBox(style, rect);
+
+        if (pressed)
+        {
+            var inner = rect.Grow(-4f);
+            DrawRect(inner, btn.Accent.Lightened(0.4f) with { A = 0.24f }, filled: false, width: 1.5f);
+        }
+
+        var hasSub = !string.IsNullOrEmpty(btn.SubLabel);
+        var primarySize = hasSub ? (int)MathF.Round(rect.Size.Y * 0.30f) : (int)MathF.Round(rect.Size.Y * 0.33f);
+        var textColor = pressed ? Colors.White : ThemePalette.TextPrimary with { A = 0.90f };
+
+        var primaryBaselineY = hasSub
+            ? rect.Position.Y + rect.Size.Y * 0.48f
+            : rect.Position.Y + rect.Size.Y * 0.50f + primarySize * 0.34f;
+        DrawString(
+            font,
+            new Vector2(rect.Position.X, primaryBaselineY),
+            btn.PrimaryLabel,
+            HorizontalAlignment.Center,
+            rect.Size.X,
+            primarySize,
+            textColor);
+
+        if (hasSub)
+        {
+            var subSize = Math.Max(11, (int)MathF.Round(rect.Size.Y * 0.165f));
+            var subColor = pressed ? Colors.White with { A = 0.92f } : btn.Accent.Lightened(0.18f) with { A = 0.85f };
+            DrawString(
+                font,
+                new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.78f),
+                btn.SubLabel,
+                HorizontalAlignment.Center,
+                rect.Size.X,
+                subSize,
+                subColor);
+        }
+    }
+
+    private void HandlePointerDrag(int pointerId, GameInputAction current, Vector2 pos)
+    {
+        if (current is GameInputAction.MoveLeft or GameInputAction.MoveRight or GameInputAction.SoftDrop)
+        {
+            // Allow smooth thumb sliding between Left/Right/SoftDrop, never slide-trigger HardDrop
+            if (TryHitButton(pos, allowAll: false, out var btn)
+                && btn.IsDpad
+                && btn.Action != GameInputAction.HardDrop)
+            {
+                if (btn.Action != current)
+                {
+                    SetPointerAction(pointerId, btn.Action);
+                }
+            }
+            else if (!IsWithinButton(current, pos))
+            {
+                ReleasePointer(pointerId);
+            }
+
+            return;
+        }
+
+        // Action buttons & HardDrop release if finger drags outside their padded hit rect
+        if (!IsWithinButton(current, pos))
+        {
+            ReleasePointer(pointerId);
+        }
+    }
+
+    private void SetPointerAction(int pointerId, GameInputAction newAction)
+    {
+        if (_activePointers.TryGetValue(pointerId, out var prevAction))
+        {
+            if (prevAction == newAction)
+            {
+                return;
+            }
+
+            DecrementAction(prevAction);
+        }
+
+        _activePointers[pointerId] = newAction;
+        IncrementAction(newAction);
+        QueueRedraw();
+    }
+
+    private bool ReleasePointer(int pointerId)
+    {
+        if (!_activePointers.Remove(pointerId, out var prevAction))
+        {
+            return false;
+        }
+
+        DecrementAction(prevAction);
+        QueueRedraw();
+        return true;
+    }
+
+    private void IncrementAction(GameInputAction action)
+    {
+        _actionRefCount.TryGetValue(action, out var count);
+        _actionRefCount[action] = count + 1;
+        if (count == 0)
+        {
+            ActionStateChanged?.Invoke(action, true);
+        }
+    }
+
+    private void DecrementAction(GameInputAction action)
+    {
+        if (!_actionRefCount.TryGetValue(action, out var count) || count <= 0)
+        {
+            return;
+        }
+
+        count--;
+        if (count == 0)
+        {
+            _actionRefCount.Remove(action);
+            ActionStateChanged?.Invoke(action, false);
+        }
+        else
+        {
+            _actionRefCount[action] = count;
+        }
+    }
+
+    private bool IsActionPressed(GameInputAction action)
+        => _actionRefCount.TryGetValue(action, out var count) && count > 0;
+
+    private bool TryHitButton(Vector2 pos, bool allowAll, out PadButtonDef hit)
+    {
+        for (var i = 0; i < _buttons.Length; i++)
+        {
+            var btn = _buttons[i];
+            if (!allowAll && !btn.IsDpad)
+            {
+                continue;
+            }
+
+            if (btn.Rect.Grow(HitPadding).HasPoint(pos))
+            {
+                hit = btn;
+                return true;
+            }
+        }
+
+        hit = default;
+        return false;
+    }
+
+    private bool IsWithinButton(GameInputAction action, Vector2 pos)
+    {
+        for (var i = 0; i < _buttons.Length; i++)
+        {
+            if (_buttons[i].Action == action)
+            {
+                return _buttons[i].Rect.Grow(HitPadding).HasPoint(pos);
+            }
+        }
+
+        return false;
+    }
+
+    private void EnsureLayout()
+    {
+        var size = Size;
+        if (size.X <= 1f || size.Y <= 1f)
+        {
+            size = GetViewportRect().Size;
+        }
+
+        if (_buttons.Length == 8 && (size - _lastLayoutSize).LengthSquared() < 0.25f)
+        {
+            return;
+        }
+
+        _lastLayoutSize = size;
+
+        var unit = Math.Clamp(size.Y * 0.105f, 64f, 84f);
+        var gap = MathF.Round(unit * 0.10f);
+        var marginX = 24f;
+        var marginBottom = 24f;
+
+        // Left 4-way D-pad (cross layout in bottom-left thumb zone)
+        var leftCenterX = marginX + unit * 1.5f + gap;
+        var bottomY = size.Y - marginBottom - unit;
+        var midY = bottomY - unit - gap;
+        var topY = midY - unit - gap;
+
+        var dpadUp = new Rect2(leftCenterX - unit * 0.5f, topY, unit, unit);
+        var dpadDown = new Rect2(leftCenterX - unit * 0.5f, bottomY, unit, unit);
+        var dpadLeft = new Rect2(leftCenterX - unit * 1.5f - gap, midY, unit, unit);
+        var dpadRight = new Rect2(leftCenterX + unit * 0.5f + gap, midY, unit, unit);
+
+        // Right 4 action buttons (diamond layout in bottom-right thumb zone)
+        var rightCenterX = size.X - marginX - unit * 1.5f - gap;
+        var actCw = new Rect2(rightCenterX - unit * 0.5f, topY, unit, unit);
+        var actHold = new Rect2(rightCenterX - unit * 0.5f, bottomY, unit, unit);
+        var actCcw = new Rect2(rightCenterX - unit * 1.5f - gap, midY, unit, unit);
+        var act180 = new Rect2(rightCenterX + unit * 0.5f + gap, midY, unit, unit);
+
+        var moveColor = ThemePalette.BorderAccent;
+        _buttons =
+        [
+            new PadButtonDef(GameInputAction.HardDrop, "▲", "HD", ThemePalette.WarnOrange, true, dpadUp),
+            new PadButtonDef(GameInputAction.SoftDrop, "▼", "SD", ThemePalette.CounterCyan, true, dpadDown),
+            new PadButtonDef(GameInputAction.MoveLeft, "◀", "", moveColor, true, dpadLeft),
+            new PadButtonDef(GameInputAction.MoveRight, "▶", "", moveColor, true, dpadRight),
+
+            new PadButtonDef(GameInputAction.RotateCw, "↻", "CW", ThemePalette.AccentGold, false, actCw),
+            new PadButtonDef(GameInputAction.RotateCcw, "↺", "CCW", ThemePalette.CounterCyan, false, actCcw),
+            new PadButtonDef(GameInputAction.Rotate180, "180°", "", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.2f), false, act180),
+            new PadButtonDef(GameInputAction.Hold, "HOLD", "", ThemePalette.WarnYellow, false, actHold),
+        ];
+    }
+}

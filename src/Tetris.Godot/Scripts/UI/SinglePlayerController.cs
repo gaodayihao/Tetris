@@ -2,6 +2,7 @@ using Godot;
 using Tetris.Core.Engine;
 using Tetris.Core.Model;
 using Tetris.Godot.Audio;
+using Tetris.Godot.GameInput;
 using Tetris.Godot.Persistence;
 using Tetris.Godot.Render;
 
@@ -13,14 +14,20 @@ public sealed partial class SinglePlayerController : Control
     private RecordsData _records = null!;
     private AudioController _audio = null!;
     private SettingsPanel _settingsPanel = null!;
+    private GamepadDetector _gamepadDetector = null!;
+    private UnifiedInputController _input = null!;
+    private VirtualPad _virtualPad = null!;
 
     private TetrisGame _game = null!;
+    private HBoxContainer _playRow = null!;
+    private PanelContainer _statsPanel = null!;
     private BoardRenderer _boardRenderer = null!;
     private PiecePreviewControl _holdPreview = null!;
     private PiecePreviewControl _nextPreview = null!;
     private GarbageGauge _garbageGauge = null!;
 
     private Label _modeTitle = null!;
+    private Label _inputModeLabel = null!;
     private Label _timerLabel = null!;
     private Label _scoreVal = null!;
     private Label _levelVal = null!;
@@ -38,15 +45,6 @@ public sealed partial class SinglePlayerController : Control
     private bool _paused;
     private bool _resultShown;
 
-    // Basic keyboard DAS/ARR state (M4 will unify with gamepad & virtual touch pad)
-    private int _heldDir;
-    private double _dasTimer;
-    private double _arrTimer;
-    private bool _dasCharged;
-    private bool _leftHeld;
-    private bool _rightHeld;
-    private bool _downHeld;
-
     public override void _Ready()
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
@@ -57,13 +55,36 @@ public sealed partial class SinglePlayerController : Control
         AddChild(_audio);
         _audio.ApplySettings(_settings);
 
+        _gamepadDetector = new GamepadDetector { Name = "GamepadDetector" };
+        _gamepadDetector.GamepadConnectionChanged += connected =>
+        {
+            if (!connected)
+            {
+                _input.ClearGamepadState();
+            }
+
+            ApplyInputLayout();
+        };
+        AddChild(_gamepadDetector);
+
+        _input = new UnifiedInputController { Name = "UnifiedInputController" };
+        _input.ApplySettings(_settings);
+        _input.DasArr.TryMoveHorizontal = dir => _game.TryMoveHorizontal(dir);
+        _input.DasArr.HorizontalMoved += () => _audio.PlaySfx(SfxKind.Move);
+        _input.DasArr.DiscreteActionTriggered += OnGameplayAction;
+        _input.SystemActionTriggered += OnSystemAction;
+        AddChild(_input);
+
         BuildUi();
+        _input.BindVirtualPad(_virtualPad);
 
         _settingsPanel = new SettingsPanel { Name = "SettingsPanel" };
         _settingsPanel.SettingsChanged += s =>
         {
             _settings = s;
             _audio.ApplySettings(s);
+            _input.ApplySettings(s);
+            ApplyInputLayout();
         };
         _settingsPanel.Closed += () =>
         {
@@ -71,38 +92,19 @@ public sealed partial class SinglePlayerController : Control
             {
                 _pauseOverlay.Visible = true;
             }
+
+            SyncInputEnabled();
         };
         AddChild(_settingsPanel);
 
+        ApplyInputLayout();
         StartNewGame(GameSessionArgs.PendingMode);
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event is not InputEventKey key || key.Echo)
+        if (@event is not InputEventKey key || key.Echo || !key.Pressed)
         {
-            return;
-        }
-
-        if (key.Pressed && key.Keycode == Key.Escape)
-        {
-            if (_settingsPanel.Visible)
-            {
-                _settingsPanel.Visible = false;
-                return;
-            }
-
-            if (!_resultShown)
-            {
-                TogglePause();
-            }
-
-            return;
-        }
-
-        if (key.Pressed && key.Keycode == Key.R && !_settingsPanel.Visible)
-        {
-            StartNewGame(_game.Mode);
             return;
         }
 
@@ -111,67 +113,70 @@ public sealed partial class SinglePlayerController : Control
             return;
         }
 
-        if (key.Keycode == Key.Left)
+        if (key.Keycode == Key.F9)
         {
-            _leftHeld = key.Pressed;
-            if (key.Pressed)
+            // Debug key to test R12 gauge, R13 rise, and R15 danger red glow
+            var hole = (int)(SeedHelper.CreateSeed() % 10u);
+            _game.ReceiveGarbage(4, hole);
+            _garbageGauge.TriggerIncomingFlash();
+            _audio.PlaySfx(SfxKind.GarbageWarn);
+        }
+    }
+
+    private void OnSystemAction(GameInputAction action)
+    {
+        if (action == GameInputAction.Pause)
+        {
+            if (_settingsPanel.Visible)
             {
-                SetHorizontalDirection(-1);
+                _settingsPanel.Visible = false;
+                if (!_resultShown && _paused)
+                {
+                    _pauseOverlay.Visible = true;
+                }
+
+                SyncInputEnabled();
+                return;
             }
-            else if (_heldDir == -1)
+
+            if (!_resultShown)
             {
-                SetHorizontalDirection(_rightHeld ? 1 : 0);
+                TogglePause();
             }
         }
-        else if (key.Keycode == Key.Right)
+        else if (action == GameInputAction.Restart && !_settingsPanel.Visible)
         {
-            _rightHeld = key.Pressed;
-            if (key.Pressed)
-            {
-                SetHorizontalDirection(1);
-            }
-            else if (_heldDir == 1)
-            {
-                SetHorizontalDirection(_leftHeld ? -1 : 0);
-            }
+            StartNewGame(_game.Mode);
         }
-        else if (key.Keycode == Key.Down)
+    }
+
+    private void OnGameplayAction(GameInputAction action)
+    {
+        if (_paused || _resultShown || _settingsPanel.Visible || _game.IsGameOver)
         {
-            _downHeld = key.Pressed;
-            if (key.Pressed && _game.TrySoftDropStep())
-            {
-                _audio.PlaySfx(SfxKind.SoftDrop);
-            }
+            return;
         }
-        else if (key.Pressed)
+
+        switch (action)
         {
-            switch (key.Keycode)
-            {
-                case Key.Space:
-                case Key.Up:
-                    ExecuteHardDrop();
-                    break;
-                case Key.Z:
-                    if (_game.TryRotateCcw()) _audio.PlaySfx(SfxKind.Rotate);
-                    break;
-                case Key.X:
-                    if (_game.TryRotateCw()) _audio.PlaySfx(SfxKind.Rotate);
-                    break;
-                case Key.A:
-                    if (_game.TryRotate180()) _audio.PlaySfx(SfxKind.Rotate);
-                    break;
-                case Key.C:
-                case Key.Shift:
-                    if (_game.TryHold()) _audio.PlaySfx(SfxKind.Hold);
-                    break;
-                case Key.F9:
-                    // Debug key to test R12 gauge, R13 rise, and R15 danger red glow
-                    var hole = (int)(SeedHelper.CreateSeed() % 10u);
-                    _game.ReceiveGarbage(4, hole);
-                    _garbageGauge.TriggerIncomingFlash();
-                    _audio.PlaySfx(SfxKind.GarbageWarn);
-                    break;
-            }
+            case GameInputAction.SoftDrop:
+                if (_game.TrySoftDropStep()) _audio.PlaySfx(SfxKind.SoftDrop);
+                break;
+            case GameInputAction.HardDrop:
+                ExecuteHardDrop();
+                break;
+            case GameInputAction.RotateCcw:
+                if (_game.TryRotateCcw()) _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case GameInputAction.RotateCw:
+                if (_game.TryRotateCw()) _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case GameInputAction.Rotate180:
+                if (_game.TryRotate180()) _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case GameInputAction.Hold:
+                if (_game.TryHold()) _audio.PlaySfx(SfxKind.Hold);
+                break;
         }
     }
 
@@ -182,10 +187,9 @@ public sealed partial class SinglePlayerController : Control
             return;
         }
 
-        UpdateHorizontalDasArr(delta);
+        _input.Tick(delta);
 
-        var prevLines = _game.LinesCleared;
-        _game.Tick(delta, _downHeld, _settings.SoftDropFactor);
+        _game.Tick(delta, _input.DasArr.IsSoftDropHeld, _settings.SoftDropFactor);
 
         // Update tempo for R15 danger state or high Marathon level
         var fastTempo = _game.GetEffectiveDangerRow() >= TetrisGame.DangerLevel1Row
@@ -193,10 +197,7 @@ public sealed partial class SinglePlayerController : Control
             || (_game.Mode == GameMode.Marathon && _game.Level >= 10);
         _audio.SetDangerTempo(fastTempo);
 
-        if (_game.LinesCleared != prevLines || true)
-        {
-            RefreshHud();
-        }
+        RefreshHud();
     }
 
     private void StartNewGame(GameMode mode)
@@ -205,13 +206,7 @@ public sealed partial class SinglePlayerController : Control
         _resultShown = false;
         _pauseOverlay.Visible = false;
         _resultOverlay.Visible = false;
-        _heldDir = 0;
-        _leftHeld = false;
-        _rightHeld = false;
-        _downHeld = false;
-        _dasTimer = 0;
-        _arrTimer = 0;
-        _dasCharged = false;
+        _input.ResetAll();
 
         _game = new TetrisGame(mode, SeedHelper.CreateSeed());
         _game.PieceLocked += OnPieceLocked;
@@ -221,6 +216,7 @@ public sealed partial class SinglePlayerController : Control
         _modeTitle.Text = mode == GameMode.Sprint40L ? "40 行竞速 (40L SPRINT)" : "无尽马拉松 (MARATHON)";
 
         _audio.StartBgm(fastTempo: false);
+        SyncInputEnabled();
         RefreshHud();
     }
 
@@ -347,6 +343,7 @@ public sealed partial class SinglePlayerController : Control
         }
 
         _resultOverlay.Visible = true;
+        SyncInputEnabled();
         RefreshHud();
     }
 
@@ -355,74 +352,60 @@ public sealed partial class SinglePlayerController : Control
         _paused = !_paused;
         _pauseOverlay.Visible = _paused;
         _audio.SetPaused(_paused);
+        SyncInputEnabled();
     }
 
-    private void SetHorizontalDirection(int dir)
+    private void SyncInputEnabled()
     {
-        _heldDir = dir;
-        _dasTimer = 0;
-        _arrTimer = 0;
-        _dasCharged = false;
-
-        if (dir != 0 && _game.TryMoveHorizontal(dir))
-        {
-            _audio.PlaySfx(SfxKind.Move);
-        }
+        var enabled = !_paused && !_resultShown && !_settingsPanel.Visible;
+        _input.GameplayInputEnabled = enabled;
+        _virtualPad.InputEnabled = enabled;
     }
 
-    private void UpdateHorizontalDasArr(double delta)
+    private void ApplyInputLayout()
     {
-        if (_heldDir == 0)
+        var showPad = _gamepadDetector.ShouldShowVirtualPad(_settings);
+        _virtualPad.Visible = showPad;
+        if (!showPad)
         {
-            return;
+            _virtualPad.ResetTouches();
         }
 
-        var dasSec = _settings.DasMs / 1000.0;
-        var arrSec = _settings.ArrMs / 1000.0;
-
-        if (!_dasCharged)
+        if (_gamepadDetector.HasGamepad)
         {
-            _dasTimer += delta;
-            if (_dasTimer >= dasSec)
-            {
-                _dasCharged = true;
-                _arrTimer = _dasTimer - dasSec;
-                TriggerArrStep(arrSec);
-            }
+            _inputModeLabel.Text = "🎮 手柄";
+            _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        }
+        else if (showPad)
+        {
+            _inputModeLabel.Text = "触控";
+            _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
         }
         else
         {
-            _arrTimer += delta;
-            TriggerArrStep(arrSec);
-        }
-    }
-
-    private void TriggerArrStep(double arrSec)
-    {
-        if (arrSec <= 0.0001)
-        {
-            var moved = false;
-            while (_game.TryMoveHorizontal(_heldDir))
-            {
-                moved = true;
-            }
-
-            if (moved) _audio.PlaySfx(SfxKind.Move);
-            _arrTimer = 0;
-            return;
+            _inputModeLabel.Text = "键盘";
+            _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         }
 
-        while (_arrTimer >= arrSec)
+        if (showPad)
         {
-            _arrTimer -= arrSec;
-            if (_game.TryMoveHorizontal(_heldDir))
-            {
-                _audio.PlaySfx(SfxKind.Move);
-            }
-            else
-            {
-                break;
-            }
+            // Compact centered layout so central playfield + side panels clear left/right virtual thumb pads
+            _playRow.AddThemeConstantOverride("separation", 10);
+            _holdPreview.CustomMinimumSize = new Vector2(112f, 106f);
+            _garbageGauge.CustomMinimumSize = new Vector2(30f, 520f);
+            _boardRenderer.CustomMinimumSize = new Vector2(286f, 540f);
+            _nextPreview.CustomMinimumSize = new Vector2(118f, 340f);
+            _statsPanel.CustomMinimumSize = new Vector2(148f, 0f);
+        }
+        else
+        {
+            // Expanded centered layout when gamepad is connected or in PC non-touch mode (R5)
+            _playRow.AddThemeConstantOverride("separation", 16);
+            _holdPreview.CustomMinimumSize = new Vector2(140f, 126f);
+            _garbageGauge.CustomMinimumSize = new Vector2(38f, 624f);
+            _boardRenderer.CustomMinimumSize = new Vector2(360f, 648f);
+            _nextPreview.CustomMinimumSize = new Vector2(146f, 396f);
+            _statsPanel.CustomMinimumSize = new Vector2(200f, 0f);
         }
     }
 
@@ -499,6 +482,17 @@ public sealed partial class SinglePlayerController : Control
         _modeTitle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         topBar.AddChild(_modeTitle);
 
+        _inputModeLabel = new Label
+        {
+            Text = "键盘",
+            CustomMinimumSize = new Vector2(72f, 0f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _inputModeLabel.AddThemeFontSizeOverride("font_size", 14);
+        _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        topBar.AddChild(_inputModeLabel);
+
         _timerLabel = new Label
         {
             Text = "00:00.00",
@@ -531,6 +525,7 @@ public sealed partial class SinglePlayerController : Control
 
             _pauseOverlay.Visible = false;
             _settingsPanel.Open(_settings);
+            SyncInputEnabled();
         };
         topBar.AddChild(settingsBtn);
 
@@ -538,14 +533,14 @@ public sealed partial class SinglePlayerController : Control
         var center = new CenterContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
         root.AddChild(center);
 
-        var playRow = new HBoxContainer();
-        playRow.AddThemeConstantOverride("separation", 14);
-        center.AddChild(playRow);
+        _playRow = new HBoxContainer();
+        _playRow.AddThemeConstantOverride("separation", 14);
+        center.AddChild(_playRow);
 
         // Left: Hold Box
         var leftCol = new VBoxContainer();
         leftCol.AddThemeConstantOverride("separation", 12);
-        playRow.AddChild(leftCol);
+        _playRow.AddChild(leftCol);
 
         _holdPreview = new PiecePreviewControl { CustomMinimumSize = new Vector2(130f, 120f) };
         _holdPreview.Configure("HOLD", 22f);
@@ -553,11 +548,11 @@ public sealed partial class SinglePlayerController : Control
 
         // Garbage Gauge (R12)
         _garbageGauge = new GarbageGauge { CustomMinimumSize = new Vector2(36f, 608f) };
-        playRow.AddChild(_garbageGauge);
+        _playRow.AddChild(_garbageGauge);
 
         // Center: BoardRenderer (10x20 + 2-row spawn dashed Next[0])
         _boardRenderer = new BoardRenderer { CustomMinimumSize = new Vector2(336f, 628f) };
-        playRow.AddChild(_boardRenderer);
+        _playRow.AddChild(_boardRenderer);
 
         // Right: Next 4 queue (R8) + Stats Card
         _nextPreview = new PiecePreviewControl { CustomMinimumSize = new Vector2(136f, 380f) };
@@ -566,14 +561,14 @@ public sealed partial class SinglePlayerController : Control
         rightCol.AddThemeConstantOverride("separation", 14);
         rightCol.AddChild(_nextPreview);
 
-        var statsPanel = new PanelContainer { CustomMinimumSize = new Vector2(190f, 0f) };
-        statsPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 8));
+        _statsPanel = new PanelContainer { CustomMinimumSize = new Vector2(190f, 0f) };
+        _statsPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 8));
         var statsMargin = new MarginContainer();
         statsMargin.AddThemeConstantOverride("margin_left", 16);
         statsMargin.AddThemeConstantOverride("margin_right", 16);
         statsMargin.AddThemeConstantOverride("margin_top", 12);
         statsMargin.AddThemeConstantOverride("margin_bottom", 12);
-        statsPanel.AddChild(statsMargin);
+        _statsPanel.AddChild(statsMargin);
 
         var sv = new VBoxContainer();
         sv.AddThemeConstantOverride("separation", 8);
@@ -587,8 +582,12 @@ public sealed partial class SinglePlayerController : Control
         _comboVal = AddStatRow(sv, "COMBO", "--", ThemePalette.WarnYellow);
         _bestVal = AddStatRow(sv, "BEST", "0", ThemePalette.AccentGold);
 
-        playRow.AddChild(rightCol);
-        playRow.AddChild(statsPanel);
+        _playRow.AddChild(rightCol);
+        _playRow.AddChild(_statsPanel);
+
+        // Multi-touch Virtual Pad (R6) — placed above play area and below modal overlays
+        _virtualPad = new VirtualPad { Name = "VirtualPad", Visible = false };
+        AddChild(_virtualPad);
 
         // Pause Overlay
         _pauseOverlay = BuildModalOverlay(out var pv, "已暂停", ThemePalette.CounterCyan);
@@ -603,6 +602,7 @@ public sealed partial class SinglePlayerController : Control
         {
             _pauseOverlay.Visible = false;
             _settingsPanel.Open(_settings);
+            SyncInputEnabled();
         };
         pv.AddChild(pauseSettingsBtn);
 
