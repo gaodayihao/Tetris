@@ -30,10 +30,10 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
         AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 10));
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 10);
-        margin.AddThemeConstantOverride("margin_right", 10);
-        margin.AddThemeConstantOverride("margin_top", 8);
-        margin.AddThemeConstantOverride("margin_bottom", 8);
+        margin.AddThemeConstantOverride("margin_left", 12);
+        margin.AddThemeConstantOverride("margin_right", 12);
+        margin.AddThemeConstantOverride("margin_top", 10);
+        margin.AddThemeConstantOverride("margin_bottom", 10);
         AddChild(margin);
 
         var root = new VBoxContainer();
@@ -145,10 +145,12 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
         }
 
         const float gaugeW = 10f;
-        const float gaugeGap = 6f;
-        const float holdAreaW = 26f;
-        var availW = Math.Max(40f, size.X - gaugeW - gaugeGap - holdAreaW - 8f);
-        var availH = Math.Max(80f, size.Y - 8f);
+        const float gaugeGap = 7f;
+        const float framePad = 3.5f;
+        const float holdGap = 7f;
+        const float holdAreaW = 28f;
+        var availW = Math.Max(40f, size.X - gaugeW - gaugeGap - holdGap - holdAreaW - framePad * 2f - 10f);
+        var availH = Math.Max(80f, size.Y - framePad * 2f - 10f);
         var cellSize = MathF.Floor(Math.Min(availW / Board.Width, availH / Board.VisibleHeight));
         if (cellSize < 6f)
         {
@@ -157,10 +159,15 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
 
         var boardW = cellSize * Board.Width;
         var boardH = cellSize * Board.VisibleHeight;
-        var totalContentW = gaugeW + gaugeGap + boardW + 6f + holdAreaW;
+        var frameW = boardW + framePad * 2f;
+        var frameH = boardH + framePad * 2f;
+        var totalContentW = gaugeW + gaugeGap + frameW + holdGap + holdAreaW;
         var startX = MathF.Floor((size.X - totalContentW) * 0.5f);
-        var boardX = startX + gaugeW + gaugeGap;
-        var boardY = MathF.Floor((size.Y - boardH) * 0.5f);
+        var frameX = startX + gaugeW + gaugeGap;
+        var frameY = MathF.Floor((size.Y - frameH) * 0.5f);
+        var frameRect = new Rect2(frameX, frameY, frameW, frameH);
+        var boardX = frameX + framePad;
+        var boardY = frameY + framePad;
         var boardRect = new Rect2(boardX, boardY, boardW, boardH);
 
         // R15: Opponent danger outer glow border based on maxOccupiedRow + min(pendingGarbage, 8)
@@ -175,13 +182,13 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             var alpha = (level2 ? 0.45f : 0.28f) + pulse * (level2 ? 0.45f : 0.35f);
             for (var layer = 1; layer <= 4; layer++)
             {
-                var g = boardRect.Grow(layer * (level2 ? 3.2f : 2.5f));
+                var g = frameRect.Grow(layer * (level2 ? 3.2f : 2.5f));
                 canvas.DrawRect(g, ThemePalette.DangerRed with { A = Math.Clamp(alpha / MathF.Sqrt(layer), 0f, 0.9f) }, filled: false, width: 3.5f);
             }
         }
 
         // Garbage gauge strip
-        var gaugeRect = new Rect2(startX, boardY, gaugeW, boardH);
+        var gaugeRect = new Rect2(startX, frameY, gaugeW, frameH);
         canvas.DrawRect(gaugeRect, ThemePalette.PanelBgDark, filled: true);
         canvas.DrawRect(gaugeRect, ThemePalette.Border, filled: false, width: 1f);
         if (pending > 0)
@@ -189,11 +196,25 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             var shown = Math.Min(pending, Board.VisibleHeight);
             var h = shown * cellSize;
             var color = pending >= 8 ? ThemePalette.DangerRed : pending >= 4 ? ThemePalette.WarnOrange : ThemePalette.WarnYellow;
-            canvas.DrawRect(new Rect2(startX + 1f, boardY + boardH - h, gaugeW - 2f, h), color, filled: true);
+            canvas.DrawRect(new Rect2(startX + 1.5f, frameY + frameH - 1.5f - h, gaugeW - 3f, h), color, filled: true);
         }
 
-        // Mini board background
-        canvas.DrawRect(boardRect, ThemePalette.PanelBgDark, filled: true);
+        // Mini board padded background frame
+        canvas.DrawRect(frameRect, ThemePalette.PanelBgDark, filled: true);
+
+        // Subtle inner grid lines
+        var gridColor = ThemePalette.GridLine with { A = 0.45f };
+        for (var x = 1; x < Board.Width; x++)
+        {
+            var lx = boardX + x * cellSize;
+            canvas.DrawLine(new Vector2(lx, boardY), new Vector2(lx, boardY + boardH), gridColor, 1f);
+        }
+
+        for (var y = 1; y < Board.VisibleHeight; y++)
+        {
+            var ly = boardY + y * cellSize;
+            canvas.DrawLine(new Vector2(boardX, ly), new Vector2(boardX + boardW, ly), gridColor, 1f);
+        }
 
         // Locked cells
         for (var y = 0; y < Board.VisibleHeight; y++)
@@ -206,9 +227,10 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
                     continue;
                 }
 
-                var rect = new Rect2(boardX + x * cellSize, boardY + (Board.VisibleHeight - 1 - y) * cellSize, cellSize, cellSize);
+                var rect = new Rect2(boardX + x * cellSize, boardY + (Board.VisibleHeight - 1 - y) * cellSize, cellSize, cellSize).Grow(-1.0f);
                 var color = ThemePalette.GetCellColor(kind);
-                canvas.DrawRect(rect.Grow(-0.5f), color, filled: true);
+                canvas.DrawRect(rect, color, filled: true);
+                canvas.DrawRect(rect, color.Lightened(0.28f) with { A = 0.55f }, filled: false, width: 1f);
             }
         }
 
@@ -228,14 +250,16 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
                     continue;
                 }
 
-                var rect = new Rect2(boardX + cx * cellSize, boardY + (Board.VisibleHeight - 1 - cy) * cellSize, cellSize, cellSize);
-                canvas.DrawRect(rect.Grow(-0.5f), color.Lightened(0.12f), filled: true);
+                var rect = new Rect2(boardX + cx * cellSize, boardY + (Board.VisibleHeight - 1 - cy) * cellSize, cellSize, cellSize).Grow(-1.0f);
+                var fill = color.Lightened(0.12f);
+                canvas.DrawRect(rect, fill, filled: true);
+                canvas.DrawRect(rect, fill.Lightened(0.30f) with { A = 0.65f }, filled: false, width: 1f);
             }
         }
 
-        // Mini Hold indicator badge
-        var holdX = boardX + boardW + 6f;
-        var holdRect = new Rect2(holdX, boardY, holdAreaW, holdAreaW);
+        // Mini Hold indicator badge aligned to outer frame
+        var holdX = frameRect.End.X + holdGap;
+        var holdRect = new Rect2(holdX, frameY, holdAreaW, holdAreaW);
         canvas.DrawRect(holdRect, ThemePalette.PanelBgDark, filled: true);
         canvas.DrawRect(holdRect, ThemePalette.Border, filled: false, width: 1f);
         if (_hasSnapshot && (_snapshot.Flags & BoardSnapshotMessage.FlagHasHold) != 0 && _snapshot.HoldPiece >= 1 && _snapshot.HoldPiece <= 7)
@@ -252,16 +276,16 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             }
         }
 
-        // Main border (danger tinted when near top-out)
+        // Main outer frame border (danger tinted when near top-out)
         var borderColor = dangerRow >= TetrisGame.DangerLevel1Row ? ThemePalette.DangerRed : ThemePalette.BorderAccent;
-        canvas.DrawRect(boardRect, borderColor, filled: false, width: dangerRow >= TetrisGame.DangerLevel1Row ? 2.2f : 1.2f);
+        canvas.DrawRect(frameRect, borderColor, filled: false, width: dangerRow >= TetrisGame.DangerLevel1Row ? 2.2f : 1.4f);
 
         // Hit flash overlay when outgoing projectile lands
         if (_hitFlashTimer > 0f)
         {
             var a = (_hitFlashTimer / 0.22f) * 0.45f;
-            canvas.DrawRect(boardRect, new Color(1f, 0.92f, 0.72f, a), filled: true);
-            canvas.DrawRect(boardRect.Grow(2f), ThemePalette.AccentGold with { A = a * 1.8f }, filled: false, width: 3f);
+            canvas.DrawRect(frameRect, new Color(1f, 0.92f, 0.72f, a), filled: true);
+            canvas.DrawRect(frameRect.Grow(2f), ThemePalette.AccentGold with { A = a * 1.8f }, filled: false, width: 3f);
         }
     }
 

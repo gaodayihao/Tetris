@@ -580,18 +580,18 @@ public sealed partial class VersusMatchController : Control
         if (showPad)
         {
             // Above right 4 virtual icon buttons (~140x280 inner mini-board)
-            _opponentBoard.OffsetLeft = -246f;
-            _opponentBoard.OffsetRight = -20f;
+            _opponentBoard.OffsetLeft = -256f;
+            _opponentBoard.OffsetRight = -16f;
             _opponentBoard.OffsetTop = 8f;
-            _opponentBoard.OffsetBottom = 368f;
+            _opponentBoard.OffsetBottom = 376f;
         }
         else
         {
             // Expanded downward (~190x380 inner mini-board) when gamepad/PC hides virtual buttons
-            _opponentBoard.OffsetLeft = -304f;
-            _opponentBoard.OffsetRight = -24f;
+            _opponentBoard.OffsetLeft = -316f;
+            _opponentBoard.OffsetRight = -20f;
             _opponentBoard.OffsetTop = 8f;
-            _opponentBoard.OffsetBottom = 508f;
+            _opponentBoard.OffsetBottom = 516f;
         }
     }
 
