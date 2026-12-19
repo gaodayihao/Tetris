@@ -489,8 +489,11 @@ public sealed partial class VirtualPad : Control
 
         var unit = Math.Clamp(size.Y * 0.105f, 64f, 84f);
         var gap = MathF.Round(unit * 0.10f);
-        var marginX = 24f;
-        var marginBottom = 24f;
+        var padWidth = unit * 3f + gap * 2f;
+        var maxSafeMarginX = Math.Max(28f, (size.X - 600f) * 0.5f - padWidth);
+        var desiredMarginX = Math.Clamp(size.X * 0.085f, 68f, 156f);
+        var marginX = Math.Min(desiredMarginX, maxSafeMarginX);
+        var marginBottom = Math.Clamp(size.Y * 0.048f, 30f, 44f);
 
         // Left 4-way D-pad (cross layout in bottom-left thumb zone)
         var leftCenterX = marginX + unit * 1.5f + gap;
