@@ -1,0 +1,894 @@
+using Godot;
+using Tetris.Core.Engine;
+using Tetris.Core.Model;
+using Tetris.Core.Protocol;
+using Tetris.Godot.Audio;
+using Tetris.Godot.GameInput;
+using Tetris.Godot.Network;
+using Tetris.Godot.Persistence;
+using Tetris.Godot.Render;
+
+namespace Tetris.Godot.UI;
+
+/// <summary>
+/// 1v1 LAN versus match controller implementing docs/DESIGN.md §6.1 approved layout:
+/// - Full-height centered [GarbageGauge + BoardRenderer + Next 1-4] inside safe zone
+/// - Top-left HOLD + default-collapsed CollapsibleStatsCard (above left D-pad)
+/// - Top-right OpponentBoardRenderer (compact above right 4 icons; enlarged when gamepad/PC hides pad)
+/// - R14 AttackFxOverlay, R15 danger glow, R16 multi-round series inter-round & final summaries.
+/// </summary>
+public sealed partial class VersusMatchController : Control
+{
+    private const double SnapshotIntervalSec = 0.06;
+
+    private SettingsData _settings = null!;
+    private AudioController _audio = null!;
+    private SettingsPanel _settingsPanel = null!;
+    private GamepadDetector _gamepadDetector = null!;
+    private UnifiedInputController _input = null!;
+    private VirtualPad _virtualPad = null!;
+    private ENetMatchSession _session = null!;
+
+    private TetrisGame? _game;
+    private readonly byte[] _nibbleScratch = new byte[Board.GridNibblesLength];
+    private uint _snapshotSeq;
+    private double _snapshotTimer;
+    private double _countdownRemaining;
+    private bool _inCountdown;
+    private bool _localTopOutSent;
+    private bool _resultVisible;
+
+    private HBoxContainer _playRow = null!;
+    private BoardRenderer _boardRenderer = null!;
+    private PiecePreviewControl _holdPreview = null!;
+    private PiecePreviewControl _nextPreview = null!;
+    private GarbageGauge _garbageGauge = null!;
+    private CollapsibleStatsCard _statsCard = null!;
+    private OpponentBoardRenderer _opponentBoard = null!;
+    private AttackFxOverlay _fxOverlay = null!;
+
+    private Label _matchTitleLabel = null!;
+    private Label _timerLabel = null!;
+    private Label _inputModeLabel = null!;
+    private Label _pingLabel = null!;
+    private Label _linesVal = null!;
+    private Label _ppsVal = null!;
+    private Label _tspinVal = null!;
+    private Label _comboVal = null!;
+
+    private Control _countdownOverlay = null!;
+    private Label _countdownLabel = null!;
+
+    private Control _resultOverlay = null!;
+    private Label _resultTitle = null!;
+    private Label _resultSubtitle = null!;
+    private Label _resultP0Stats = null!;
+    private Label _resultP1Stats = null!;
+    private Label _resultWaitLabel = null!;
+    private Button _continueBtn = null!;
+    private Button _returnLobbyBtn = null!;
+
+    public override void _Ready()
+    {
+        SetAnchorsPreset(LayoutPreset.FullRect);
+        _settings = SettingsStore.Load();
+
+        var existing = GameSessionArgs.ActiveLanSession;
+        if (existing is null || !GodotObject.IsInstanceValid(existing) || existing.Phase == SessionPhase.Disconnected)
+        {
+            GetTree().ChangeSceneToFile("res://Scenes/LanLobby.tscn");
+            return;
+        }
+
+        _session = existing;
+
+        _audio = new AudioController { Name = "AudioController" };
+        AddChild(_audio);
+        _audio.ApplySettings(_settings);
+
+        _gamepadDetector = new GamepadDetector { Name = "GamepadDetector" };
+        _gamepadDetector.GamepadConnectionChanged += connected =>
+        {
+            if (!connected)
+            {
+                _input.ClearGamepadState();
+            }
+
+            ApplyInputLayout();
+        };
+        AddChild(_gamepadDetector);
+
+        _input = new UnifiedInputController { Name = "UnifiedInputController" };
+        _input.ApplySettings(_settings);
+        _input.DasArr.TryMoveHorizontal = dir => _game is not null && _game.TryMoveHorizontal(dir);
+        _input.DasArr.HorizontalMoved += () => _audio.PlaySfx(SfxKind.Move);
+        _input.DasArr.DiscreteActionTriggered += OnGameplayAction;
+        _input.SystemActionTriggered += OnSystemAction;
+        AddChild(_input);
+
+        BuildUi();
+        _input.BindVirtualPad(_virtualPad);
+
+        _settingsPanel = new SettingsPanel { Name = "SettingsPanel" };
+        _settingsPanel.SettingsChanged += s =>
+        {
+            _settings = s;
+            _audio.ApplySettings(s);
+            _input.ApplySettings(s);
+            ApplyInputLayout();
+        };
+        _settingsPanel.Closed += SyncInputEnabled;
+        AddChild(_settingsPanel);
+
+        _session.MatchStarted += OnMatchStarted;
+        _session.OpponentSnapshotReceived += OnOpponentSnapshot;
+        _session.GarbageAttackReceived += OnGarbageAttackReceived;
+        _session.MatchResultReceived += OnMatchResultReceived;
+        _session.ContinueStateChanged += RefreshResultWaitState;
+        _session.LobbyStateChanged += OnLobbyStateChanged;
+        _session.Disconnected += OnDisconnected;
+
+        _opponentBoard.SetOpponentName(_session.RemotePlayerName);
+        ApplyInputLayout();
+
+        // Start the round that triggered entry into VersusMatch
+        if (_session.LatestMatchStart.MatchId != 0)
+        {
+            BeginRound(_session.LatestMatchStart);
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        if (GodotObject.IsInstanceValid(_session))
+        {
+            _session.MatchStarted -= OnMatchStarted;
+            _session.OpponentSnapshotReceived -= OnOpponentSnapshot;
+            _session.GarbageAttackReceived -= OnGarbageAttackReceived;
+            _session.MatchResultReceived -= OnMatchResultReceived;
+            _session.ContinueStateChanged -= RefreshResultWaitState;
+            _session.LobbyStateChanged -= OnLobbyStateChanged;
+            _session.Disconnected -= OnDisconnected;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        _pingLabel.Text = $"{_session.PingMs} ms";
+
+        if (_inCountdown)
+        {
+            _countdownRemaining -= delta;
+            if (_countdownRemaining <= 0.0)
+            {
+                _inCountdown = false;
+                _countdownOverlay.Visible = false;
+                _session.MarkPlayingStarted();
+                _audio.StartBgm(fastTempo: false);
+                SyncInputEnabled();
+                SendSnapshotNow();
+            }
+            else
+            {
+                var sec = (int)Math.Ceiling(_countdownRemaining);
+                _countdownLabel.Text = sec.ToString();
+            }
+
+            return;
+        }
+
+        if (_resultVisible || _game.IsGameOver)
+        {
+            return;
+        }
+
+        if (!_settingsPanel.Visible)
+        {
+            _input.Tick(delta);
+        }
+
+        _game.Tick(delta, !_settingsPanel.Visible && _input.DasArr.IsSoftDropHeld, _settings.SoftDropFactor);
+        _session.UpdateLocalScoreCache(_game.Score, _game.LinesCleared);
+
+        // R15 danger tempo联动
+        var fastTempo = _game.GetEffectiveDangerRow() >= TetrisGame.DangerLevel1Row
+            || _game.IsNextSpawnBlocked();
+        _audio.SetDangerTempo(fastTempo);
+
+        _snapshotTimer += delta;
+        if (_snapshotTimer >= SnapshotIntervalSec)
+        {
+            _snapshotTimer = 0;
+            SendSnapshotNow();
+        }
+
+        RefreshHud();
+    }
+
+    private void OnMatchStarted(MatchStartMessage start)
+    {
+        BeginRound(start);
+    }
+
+    private void BeginRound(in MatchStartMessage start)
+    {
+        _resultVisible = false;
+        _resultOverlay.Visible = false;
+        _localTopOutSent = false;
+        _snapshotTimer = 0;
+        _input.ResetAll();
+
+        var mySeed = _session.IsHost ? start.SeedPlayer0 : start.SeedPlayer1;
+        var comboTimeoutSec = start.ComboTimeoutMs == 0 ? 0.0 : start.ComboTimeoutMs / 1000.0;
+
+        _game = new TetrisGame(
+            GameMode.Versus,
+            mySeed,
+            garbageSeed: mySeed ^ 0x5A3C96E1u,
+            comboTimeoutSeconds: comboTimeoutSec);
+        _game.PieceLocked += OnPieceLocked;
+
+        _boardRenderer.BindGame(_game);
+        _opponentBoard.ResetBoard();
+        _garbageGauge.UpdateFromQueue(_game.Garbage);
+        _statsCard.SetExpanded(false);
+        _statsCard.SetPrimarySub(null, null);
+
+        _inCountdown = true;
+        _countdownRemaining = Math.Max(0.5, start.CountdownMs / 1000.0);
+        _countdownOverlay.Visible = true;
+        _countdownLabel.Text = ((int)Math.Ceiling(_countdownRemaining)).ToString();
+
+        _audio.StopBgm();
+        UpdateMatchTitle();
+        SyncInputEnabled();
+        RefreshHud();
+    }
+
+    private void OnSystemAction(GameInputAction action)
+    {
+        if (action == GameInputAction.Pause && _settingsPanel.Visible)
+        {
+            _settingsPanel.Visible = false;
+            SyncInputEnabled();
+        }
+    }
+
+    private void OnGameplayAction(GameInputAction action)
+    {
+        if (_game is null || _inCountdown || _resultVisible || _settingsPanel.Visible || _game.IsGameOver)
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case GameInputAction.SoftDrop:
+                if (_game.TrySoftDropStep()) _audio.PlaySfx(SfxKind.SoftDrop);
+                break;
+            case GameInputAction.HardDrop:
+                var before = _game.Active;
+                var ghostY = _game.GetGhostY();
+                _boardRenderer.NotifyHardDrop(before, ghostY);
+                _game.HardDrop();
+                _audio.PlaySfx(SfxKind.HardDrop);
+                RefreshHud();
+                break;
+            case GameInputAction.RotateCcw:
+                if (_game.TryRotateCcw()) _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case GameInputAction.RotateCw:
+                if (_game.TryRotateCw()) _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case GameInputAction.Rotate180:
+                if (_game.TryRotate180()) _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case GameInputAction.Hold:
+                if (_game.TryHold())
+                {
+                    _audio.PlaySfx(SfxKind.Hold);
+                    SendSnapshotNow();
+                }
+
+                break;
+        }
+    }
+
+    private void OnPieceLocked(ClearResult result)
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        _boardRenderer.NotifyClear(result);
+
+        // R14: Countering cyan shield burst
+        if (result.CancelledGarbage > 0)
+        {
+            _garbageGauge.TriggerCounterFlash(result.CancelledGarbage);
+            _fxOverlay.SpawnCounterShield(_garbageGauge.GlobalPosition + _garbageGauge.Size * 0.5f, result.CancelledGarbage);
+        }
+
+        // R14: Outgoing attack arcing projectile to opponent mini-board
+        if (result.OutgoingAttack > 0)
+        {
+            var reason = ResolveAttackReason(result);
+            _session.SendGarbageAttack(result.OutgoingAttack, result.OutgoingHoleColumn, reason);
+
+            var fromPos = _boardRenderer.GlobalPosition + _boardRenderer.Size * 0.5f;
+            var toPos = _opponentBoard.GetBoardCenterGlobal();
+            _fxOverlay.SpawnOutgoingAttack(
+                fromPos,
+                toPos,
+                result.OutgoingAttack,
+                reason,
+                onArrive: () => _opponentBoard.TriggerHitFlash());
+        }
+
+        if (result.RisenGarbage > 0)
+        {
+            _audio.PlaySfx(SfxKind.GarbageRise);
+        }
+
+        if (result.TSpin != TSpinKind.None && result.LinesCleared > 0)
+        {
+            _audio.PlaySfx(SfxKind.TSpin);
+        }
+        else if (result.LinesCleared == 4)
+        {
+            _audio.PlaySfx(SfxKind.Tetris);
+        }
+        else if (result.LinesCleared > 0)
+        {
+            _audio.PlaySfx(SfxKind.LineClear);
+        }
+        else
+        {
+            _audio.PlaySfx(SfxKind.Lock);
+        }
+
+        if (result.IsBackToBack) _audio.PlaySfx(SfxKind.BackToBack);
+        if (result.Combo >= 1) _audio.PlayCombo(result.Combo);
+
+        _session.UpdateLocalScoreCache(_game.Score, _game.LinesCleared);
+        SendSnapshotNow();
+
+        if (_game.IsGameOver && !_localTopOutSent)
+        {
+            _localTopOutSent = true;
+            _audio.StopBgm();
+            _audio.PlaySfx(SfxKind.GameOver);
+            SyncInputEnabled();
+            var elapsedMs = (int)Math.Round(_game.ElapsedSeconds * 1000.0);
+            _session.NotifyLocalTopOut(_game.Score, _game.LinesCleared, elapsedMs);
+        }
+    }
+
+    private void OnOpponentSnapshot(BoardSnapshotMessage snapshot)
+    {
+        _opponentBoard.ApplySnapshot(snapshot);
+    }
+
+    private void OnGarbageAttackReceived(GarbageAttackMessage atk)
+    {
+        if (_game is null || _game.IsGameOver)
+        {
+            return;
+        }
+
+        _game.ReceiveGarbage(atk.Lines, atk.HoleColumn);
+        _garbageGauge.TriggerIncomingFlash();
+        _fxOverlay.SpawnIncomingPulse(_garbageGauge.GlobalPosition + _garbageGauge.Size * 0.5f, atk.Lines);
+        _audio.PlaySfx(SfxKind.GarbageWarn);
+    }
+
+    private void OnMatchResultReceived(MatchResultMessage res)
+    {
+        _inCountdown = false;
+        _countdownOverlay.Visible = false;
+        _resultVisible = true;
+        _audio.StopBgm();
+        SyncInputEnabled();
+        UpdateMatchTitle();
+
+        var isDraw = res.WinnerPlayerId == MatchResultMessage.DrawWinnerId;
+        var iWon = !isDraw && res.WinnerPlayerId == _session.LocalPlayerId;
+        _audio.PlaySfx(iWon ? SfxKind.SprintWin : SfxKind.GameOver);
+
+        if (res.Reason == MatchResultReason.Disconnect)
+        {
+            _resultTitle.Text = "对手已断开连接";
+            _resultTitle.AddThemeColorOverride("font_color", ThemePalette.WarnOrange);
+            _resultSubtitle.Text = $"第 {res.CurrentRound}/{res.TotalRounds} 局终止 · 判定你获胜";
+            _continueBtn.Visible = false;
+            _resultWaitLabel.Text = "请返回大厅重新开房或搜索对手。";
+        }
+        else if (!res.IsSeriesFinal)
+        {
+            // R16 Inter-round dual summary
+            _resultTitle.Text = isDraw ? "本局平局！" : (iWon ? "本局胜利！" : "本局惜败");
+            _resultTitle.AddThemeColorOverride("font_color", isDraw ? ThemePalette.WarnYellow : (iWon ? ThemePalette.AccentGold : ThemePalette.DangerRed));
+            _resultSubtitle.Text = $"第 {res.CurrentRound} / {res.TotalRounds} 局结算  ·  总比分  {res.Wins0} : {res.Wins1}";
+            _continueBtn.Visible = true;
+            _continueBtn.Text = "继续下一局";
+            _continueBtn.Disabled = false;
+            RefreshResultWaitState();
+        }
+        else
+        {
+            // R16 Final series summary
+            var seriesWinner = res.Wins0 > res.Wins1 ? (byte)0 : (res.Wins1 > res.Wins0 ? (byte)1 : MatchResultMessage.DrawWinnerId);
+            var seriesDraw = seriesWinner == MatchResultMessage.DrawWinnerId;
+            var iWonSeries = !seriesDraw && seriesWinner == _session.LocalPlayerId;
+            _resultTitle.Text = seriesDraw ? "最终平局！" : (iWonSeries ? "系列赛总冠军！" : "系列赛结束");
+            _resultTitle.AddThemeColorOverride("font_color", seriesDraw ? ThemePalette.WarnYellow : (iWonSeries ? ThemePalette.AccentGold : ThemePalette.DangerRed));
+            _resultSubtitle.Text = $"打满 {res.TotalRounds} 局  ·  最终胜场  {res.Wins0} : {res.Wins1}";
+            _continueBtn.Visible = true;
+            _continueBtn.Text = "再来一轮";
+            _continueBtn.Disabled = false;
+            RefreshResultWaitState();
+        }
+
+        var name0 = _session.IsHost ? $"{_session.LocalPlayerName} (你)" : _session.RemotePlayerName;
+        var name1 = _session.IsHost ? _session.RemotePlayerName : $"{_session.LocalPlayerName} (你)";
+
+        if (!res.IsSeriesFinal)
+        {
+            _resultP0Stats.Text = $"{name0}\n本局胜场：{res.Wins0}\n本局得分：{res.Score0:N0}\n本局消行：{res.Lines0}";
+            _resultP1Stats.Text = $"{name1}\n本局胜场：{res.Wins1}\n本局得分：{res.Score1:N0}\n本局消行：{res.Lines1}";
+        }
+        else
+        {
+            _resultP0Stats.Text = $"{name0}\n总胜场：{res.Wins0}\n累计得分：{_session.SeriesScore0:N0}\n累计消行：{_session.SeriesLines0}";
+            _resultP1Stats.Text = $"{name1}\n总胜场：{res.Wins1}\n累计得分：{_session.SeriesScore1:N0}\n累计消行：{_session.SeriesLines1}";
+        }
+
+        _resultOverlay.Visible = true;
+    }
+
+    private void RefreshResultWaitState()
+    {
+        if (!_continueBtn.Visible)
+        {
+            return;
+        }
+
+        _continueBtn.Disabled = _session.LocalContinue;
+        if (_session.LocalContinue && !_session.RemoteContinue)
+        {
+            _resultWaitLabel.Text = "你已准备继续，等待对手点击继续…";
+        }
+        else if (!_session.LocalContinue && _session.RemoteContinue)
+        {
+            _resultWaitLabel.Text = "对手已点击继续，请点击按钮开始！";
+        }
+        else if (_session.LocalContinue && _session.RemoteContinue)
+        {
+            _resultWaitLabel.Text = "双方均已确认，即将开局…";
+        }
+        else
+        {
+            _resultWaitLabel.Text = "需双方都点击继续后才会开始。";
+        }
+    }
+
+    private void OnLobbyStateChanged()
+    {
+        if (_session.Phase == SessionPhase.Lobby)
+        {
+            _audio.StopBgm();
+            GetTree().ChangeSceneToFile("res://Scenes/LanLobby.tscn");
+        }
+    }
+
+    private void OnDisconnected(string reason)
+    {
+        _ = reason;
+        _audio.StopBgm();
+        GetTree().ChangeSceneToFile("res://Scenes/LanLobby.tscn");
+    }
+
+    private void SendSnapshotNow()
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        _game.Board.PackNibbles(_nibbleScratch);
+        byte flags = 0;
+        if (_game.IsBackToBackActive) flags |= BoardSnapshotMessage.FlagBackToBack;
+        if (_game.HoldPiece.HasValue) flags |= BoardSnapshotMessage.FlagHasHold;
+
+        var msg = new BoardSnapshotMessage(
+            ++_snapshotSeq,
+            (uint)Math.Max(0, _game.Score),
+            (ushort)Math.Clamp(_game.LinesCleared, 0, ushort.MaxValue),
+            (short)Math.Clamp(_game.Combo, short.MinValue, short.MaxValue),
+            (byte)Math.Clamp(_game.Garbage.TotalLines, 0, 255),
+            flags,
+            _game.HoldPiece.HasValue ? (byte)_game.HoldPiece.Value : (byte)0,
+            (byte)_game.Active.Type,
+            (byte)_game.Active.Rotation,
+            (sbyte)Math.Clamp(_game.Active.X, sbyte.MinValue, sbyte.MaxValue),
+            (sbyte)Math.Clamp(_game.Active.Y, sbyte.MinValue, sbyte.MaxValue),
+            _nibbleScratch);
+
+        _session.SendBoardSnapshot(msg);
+    }
+
+    private static AttackReasonCode ResolveAttackReason(in ClearResult result)
+    {
+        if (result.IsPerfectClear) return AttackReasonCode.PerfectClear;
+        if (result.TSpin == TSpinKind.Full) return AttackReasonCode.TSpin;
+        if (result.TSpin == TSpinKind.Mini) return AttackReasonCode.TSpinMini;
+        if (result.LinesCleared == 4) return AttackReasonCode.Tetris;
+        return AttackReasonCode.Normal;
+    }
+
+    private void UpdateMatchTitle()
+    {
+        var myWins = _session.IsHost ? _session.Wins0 : _session.Wins1;
+        var oppWins = _session.IsHost ? _session.Wins1 : _session.Wins0;
+        _matchTitleLabel.Text = $"1v1 · 第 {_session.CurrentRound}/{_session.TotalRounds} 局  ·  {myWins} : {oppWins}";
+    }
+
+    private void SyncInputEnabled()
+    {
+        var enabled = !_inCountdown && !_resultVisible && !_settingsPanel.Visible && (_game is not null && !_game.IsGameOver);
+        _input.GameplayInputEnabled = enabled;
+        _virtualPad.InputEnabled = enabled;
+    }
+
+    private void ApplyInputLayout()
+    {
+        var showPad = _gamepadDetector.ShouldShowVirtualPad(_settings);
+        _virtualPad.Visible = showPad;
+        if (!showPad)
+        {
+            _virtualPad.ResetTouches();
+        }
+
+        if (_gamepadDetector.HasGamepad)
+        {
+            _inputModeLabel.Text = "🎮 手柄";
+            _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        }
+        else if (showPad)
+        {
+            _inputModeLabel.Text = "触控";
+            _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        }
+        else
+        {
+            _inputModeLabel.Text = "键盘";
+            _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        }
+
+        // Main board always stays full-height; opponent mini-board expands downward when virtual pad is hidden.
+        _playRow.AddThemeConstantOverride("separation", showPad ? 12 : 14);
+        _boardRenderer.CustomMinimumSize = new Vector2(showPad ? 344f : 356f, 648f);
+        _garbageGauge.CustomMinimumSize = new Vector2(36f, 624f);
+        _nextPreview.CustomMinimumSize = new Vector2(136f, 380f);
+
+        if (showPad)
+        {
+            // Above right 4 virtual icon buttons (~140x280 inner mini-board)
+            _opponentBoard.OffsetLeft = -246f;
+            _opponentBoard.OffsetRight = -20f;
+            _opponentBoard.OffsetTop = 8f;
+            _opponentBoard.OffsetBottom = 368f;
+        }
+        else
+        {
+            // Expanded downward (~190x380 inner mini-board) when gamepad/PC hides virtual buttons
+            _opponentBoard.OffsetLeft = -304f;
+            _opponentBoard.OffsetRight = -24f;
+            _opponentBoard.OffsetTop = 8f;
+            _opponentBoard.OffsetBottom = 508f;
+        }
+    }
+
+    private void RefreshHud()
+    {
+        if (_game is null)
+        {
+            return;
+        }
+
+        _holdPreview.SetSinglePiece(_game.HoldPiece, _game.HoldUsedThisTurn);
+
+        Span<PieceType> nextBuf = stackalloc PieceType[TetrisGame.NextPreviewCount];
+        _game.CopyNext(nextBuf);
+        _nextPreview.SetPieces(nextBuf);
+
+        _garbageGauge.UpdateFromQueue(_game.Garbage);
+
+        var elapsedMs = (int)Math.Round(_game.ElapsedSeconds * 1000.0);
+        _timerLabel.Text = MainMenuController.FormatTimeMs(elapsedMs);
+        _statsCard.SetScore(_game.Score);
+        _linesVal.Text = _game.LinesCleared.ToString();
+
+        var pps = _game.ElapsedSeconds > 0.05 ? _game.PiecesPlaced / _game.ElapsedSeconds : 0.0;
+        _ppsVal.Text = $"{pps:F2}";
+        _tspinVal.Text = _game.TSpinCount.ToString();
+        _comboVal.Text = _game.Combo >= 1
+            ? $"×{_game.Combo}" + (_game.IsBackToBackActive ? " B2B" : "")
+            : (_game.IsBackToBackActive ? "B2B" : "--");
+    }
+
+    private void BuildUi()
+    {
+        var bg = new ColorRect { Color = ThemePalette.Background };
+        bg.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(bg);
+
+        var root = new VBoxContainer();
+        root.SetAnchorsPreset(LayoutPreset.FullRect);
+        root.AddThemeConstantOverride("separation", 8);
+        AddChild(root);
+
+        // Top Bar
+        var topMargin = new MarginContainer();
+        topMargin.AddThemeConstantOverride("margin_left", 24);
+        topMargin.AddThemeConstantOverride("margin_right", 24);
+        topMargin.AddThemeConstantOverride("margin_top", 10);
+        topMargin.AddThemeConstantOverride("margin_bottom", 4);
+        root.AddChild(topMargin);
+
+        var topBar = new HBoxContainer();
+        topBar.AddThemeConstantOverride("separation", 12);
+        topMargin.AddChild(topBar);
+
+        var backBtn = ThemePalette.MakeStyledButton("返回大厅", ThemePalette.TextMuted, 14);
+        backBtn.CustomMinimumSize = new Vector2(96f, 36f);
+        backBtn.Pressed += () =>
+        {
+            _audio.StopBgm();
+            _session.ReturnToLobby();
+            GetTree().ChangeSceneToFile("res://Scenes/LanLobby.tscn");
+        };
+        topBar.AddChild(backBtn);
+
+        _matchTitleLabel = new Label
+        {
+            Text = "1v1 VERSUS",
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _matchTitleLabel.AddThemeFontSizeOverride("font_size", 20);
+        _matchTitleLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        topBar.AddChild(_matchTitleLabel);
+
+        _inputModeLabel = new Label
+        {
+            Text = "键盘",
+            CustomMinimumSize = new Vector2(68f, 0f),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _inputModeLabel.AddThemeFontSizeOverride("font_size", 14);
+        _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        topBar.AddChild(_inputModeLabel);
+
+        _pingLabel = new Label
+        {
+            Text = "0 ms",
+            CustomMinimumSize = new Vector2(64f, 0f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _pingLabel.AddThemeFontSizeOverride("font_size", 13);
+        _pingLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        topBar.AddChild(_pingLabel);
+
+        _timerLabel = new Label
+        {
+            Text = "00:00.00",
+            CustomMinimumSize = new Vector2(106f, 0f),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _timerLabel.AddThemeFontSizeOverride("font_size", 19);
+        _timerLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        topBar.AddChild(_timerLabel);
+
+        var settingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.BorderAccent, 14);
+        settingsBtn.CustomMinimumSize = new Vector2(72f, 36f);
+        settingsBtn.Pressed += () =>
+        {
+            _settingsPanel.Open(_settings);
+            SyncInputEnabled();
+        };
+        topBar.AddChild(settingsBtn);
+
+        // Play Area (DESIGN.md §6.1)
+        var playArea = new Control { SizeFlagsVertical = SizeFlags.ExpandFill };
+        root.AddChild(playArea);
+
+        var center = new CenterContainer();
+        center.SetAnchorsPreset(LayoutPreset.FullRect);
+        center.MouseFilter = MouseFilterEnum.Ignore;
+        playArea.AddChild(center);
+
+        _playRow = new HBoxContainer();
+        _playRow.AddThemeConstantOverride("separation", 12);
+        center.AddChild(_playRow);
+
+        _garbageGauge = new GarbageGauge { CustomMinimumSize = new Vector2(36f, 624f) };
+        _playRow.AddChild(_garbageGauge);
+
+        _boardRenderer = new BoardRenderer { CustomMinimumSize = new Vector2(344f, 648f) };
+        _playRow.AddChild(_boardRenderer);
+
+        _nextPreview = new PiecePreviewControl
+        {
+            CustomMinimumSize = new Vector2(136f, 380f),
+            SizeFlagsVertical = SizeFlags.ShrinkBegin,
+        };
+        _nextPreview.Configure("NEXT 1-4", 20f);
+        _playRow.AddChild(_nextPreview);
+
+        // Top-left: HOLD + default-collapsed score card
+        var topLeft = new VBoxContainer
+        {
+            OffsetLeft = 24f,
+            OffsetTop = 8f,
+            OffsetRight = 248f,
+        };
+        topLeft.AddThemeConstantOverride("separation", 10);
+        playArea.AddChild(topLeft);
+
+        _holdPreview = new PiecePreviewControl
+        {
+            CustomMinimumSize = new Vector2(130f, 114f),
+            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
+        };
+        _holdPreview.Configure("HOLD", 22f);
+        topLeft.AddChild(_holdPreview);
+
+        _statsCard = new CollapsibleStatsCard { Name = "CollapsibleStatsCard" };
+        _linesVal = _statsCard.AddDetailItem("LINES", "0", ThemePalette.TextPrimary);
+        _ppsVal = _statsCard.AddDetailItem("PPS", "0.00", ThemePalette.TextPrimary);
+        _tspinVal = _statsCard.AddDetailItem("T-SPIN", "0", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.25f));
+        _comboVal = _statsCard.AddDetailItem("COMBO", "--", ThemePalette.WarnYellow);
+        topLeft.AddChild(_statsCard);
+
+        // Top-right: Opponent mini-board
+        _opponentBoard = new OpponentBoardRenderer
+        {
+            Name = "OpponentBoardRenderer",
+            AnchorLeft = 1f,
+            AnchorRight = 1f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+        };
+        playArea.AddChild(_opponentBoard);
+
+        // R14 Attack FX Overlay
+        _fxOverlay = new AttackFxOverlay { Name = "AttackFxOverlay" };
+        AddChild(_fxOverlay);
+
+        // R6 Virtual Touch Pad
+        _virtualPad = new VirtualPad { Name = "VirtualPad", Visible = false };
+        AddChild(_virtualPad);
+
+        // Countdown Overlay
+        _countdownOverlay = new CenterContainer { Visible = false, MouseFilter = MouseFilterEnum.Ignore };
+        _countdownOverlay.SetAnchorsPreset(LayoutPreset.FullRect);
+        _countdownLabel = new Label
+        {
+            Text = "3",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _countdownLabel.AddThemeFontSizeOverride("font_size", 112);
+        _countdownLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        _countdownOverlay.AddChild(_countdownLabel);
+        AddChild(_countdownOverlay);
+
+        // R16 Inter-round & Final Series Result Overlay
+        _resultOverlay = new Control { Visible = false };
+        _resultOverlay.SetAnchorsPreset(LayoutPreset.FullRect);
+        AddChild(_resultOverlay);
+
+        var dim = new ColorRect { Color = new Color(0f, 0f, 0f, 0.76f) };
+        dim.SetAnchorsPreset(LayoutPreset.FullRect);
+        _resultOverlay.AddChild(dim);
+
+        var resCenter = new CenterContainer();
+        resCenter.SetAnchorsPreset(LayoutPreset.FullRect);
+        _resultOverlay.AddChild(resCenter);
+
+        var resPanel = new PanelContainer { CustomMinimumSize = new Vector2(580f, 360f) };
+        resPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.AccentGold, 2, 14));
+        resCenter.AddChild(resPanel);
+
+        var resMargin = new MarginContainer();
+        resMargin.AddThemeConstantOverride("margin_left", 30);
+        resMargin.AddThemeConstantOverride("margin_right", 30);
+        resMargin.AddThemeConstantOverride("margin_top", 24);
+        resMargin.AddThemeConstantOverride("margin_bottom", 24);
+        resPanel.AddChild(resMargin);
+
+        var rv = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        rv.AddThemeConstantOverride("separation", 14);
+        resMargin.AddChild(rv);
+
+        _resultTitle = new Label { Text = "本局结算", HorizontalAlignment = HorizontalAlignment.Center };
+        _resultTitle.AddThemeFontSizeOverride("font_size", 30);
+        _resultTitle.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        rv.AddChild(_resultTitle);
+
+        _resultSubtitle = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
+        _resultSubtitle.AddThemeFontSizeOverride("font_size", 16);
+        _resultSubtitle.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        rv.AddChild(_resultSubtitle);
+
+        var compareRow = new HBoxContainer();
+        compareRow.AddThemeConstantOverride("separation", 18);
+        rv.AddChild(compareRow);
+
+        _resultP0Stats = AddResultPlayerCard(compareRow, ThemePalette.GetPieceColor(PieceType.I));
+        _resultP1Stats = AddResultPlayerCard(compareRow, ThemePalette.WarnOrange);
+
+        _resultWaitLabel = new Label
+        {
+            Text = "",
+            HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        _resultWaitLabel.AddThemeFontSizeOverride("font_size", 14);
+        _resultWaitLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        rv.AddChild(_resultWaitLabel);
+
+        var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
+        btnRow.AddThemeConstantOverride("separation", 16);
+        rv.AddChild(btnRow);
+
+        _continueBtn = ThemePalette.MakeStyledButton("继续下一局", ThemePalette.GetPieceColor(PieceType.I), 19);
+        _continueBtn.CustomMinimumSize = new Vector2(210f, 48f);
+        _continueBtn.Pressed += () =>
+        {
+            _audio.PlaySfx(SfxKind.UiClick);
+            _session.RequestContinueOrRematch();
+        };
+        btnRow.AddChild(_continueBtn);
+
+        _returnLobbyBtn = ThemePalette.MakeStyledButton("返回大厅", ThemePalette.TextMuted, 17);
+        _returnLobbyBtn.CustomMinimumSize = new Vector2(160f, 48f);
+        _returnLobbyBtn.Pressed += () =>
+        {
+            _audio.StopBgm();
+            _session.ReturnToLobby();
+            GetTree().ChangeSceneToFile("res://Scenes/LanLobby.tscn");
+        };
+        btnRow.AddChild(_returnLobbyBtn);
+    }
+
+    private static Label AddResultPlayerCard(HBoxContainer parent, Color accent)
+    {
+        var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 1, 8));
+        parent.AddChild(panel);
+
+        var m = new MarginContainer();
+        m.AddThemeConstantOverride("margin_left", 16);
+        m.AddThemeConstantOverride("margin_right", 16);
+        m.AddThemeConstantOverride("margin_top", 12);
+        m.AddThemeConstantOverride("margin_bottom", 12);
+        panel.AddChild(m);
+
+        var lbl = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        lbl.AddThemeFontSizeOverride("font_size", 16);
+        lbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        m.AddChild(lbl);
+        return lbl;
+    }
+}

@@ -83,9 +83,13 @@ public sealed partial class MainMenuController : Control
         sprintBtn.Pressed += () => LaunchSinglePlayer(GameMode.Sprint40L);
         left.AddChild(sprintBtn);
 
-        var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战（M5）", ThemePalette.GetPieceColor(PieceType.L), 20);
+        var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战", ThemePalette.GetPieceColor(PieceType.L), 20);
         lanBtn.CustomMinimumSize = new Vector2(0f, 52f);
-        lanBtn.Disabled = true;
+        lanBtn.Pressed += () =>
+        {
+            _audio.PlaySfx(SfxKind.UiClick);
+            GetTree().ChangeSceneToFile("res://Scenes/LanLobby.tscn");
+        };
         left.AddChild(lanBtn);
 
         var settingsBtn = ThemePalette.MakeStyledButton("设置（音效 / 手感）", ThemePalette.BorderAccent, 18);
