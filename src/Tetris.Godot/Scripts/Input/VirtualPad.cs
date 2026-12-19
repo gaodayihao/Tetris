@@ -12,7 +12,7 @@ namespace Tetris.Godot.GameInput;
 /// </summary>
 public sealed partial class VirtualPad : Control
 {
-    private const float HitPadding = 6f;
+    private const float HitPadding = 10f;
     private const int MouseDebugPointerId = -1;
 
     private readonly struct PadButtonDef
@@ -440,6 +440,10 @@ public sealed partial class VirtualPad : Control
 
     private bool TryHitButton(Vector2 pos, bool allowAll, out PadButtonDef hit)
     {
+        var found = false;
+        var bestDistSq = float.MaxValue;
+        hit = default;
+
         for (var i = 0; i < _buttons.Length; i++)
         {
             var btn = _buttons[i];
@@ -450,13 +454,17 @@ public sealed partial class VirtualPad : Control
 
             if (btn.Rect.Grow(HitPadding).HasPoint(pos))
             {
-                hit = btn;
-                return true;
+                var distSq = btn.Rect.GetCenter().DistanceSquaredTo(pos);
+                if (distSq < bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    hit = btn;
+                    found = true;
+                }
             }
         }
 
-        hit = default;
-        return false;
+        return found;
     }
 
     private bool IsWithinButton(GameInputAction action, Vector2 pos)
@@ -487,13 +495,13 @@ public sealed partial class VirtualPad : Control
 
         _lastLayoutSize = size;
 
-        var unit = Math.Clamp(size.Y * 0.105f, 64f, 84f);
-        var gap = MathF.Round(unit * 0.10f);
+        var unit = Math.Clamp(size.Y * 0.128f, 76f, 102f);
+        var gap = MathF.Round(unit * 0.08f);
         var padWidth = unit * 3f + gap * 2f;
         var maxSafeMarginX = Math.Max(28f, (size.X - 600f) * 0.5f - padWidth);
         var desiredMarginX = Math.Clamp(size.X * 0.085f, 68f, 156f);
         var marginX = Math.Min(desiredMarginX, maxSafeMarginX);
-        var marginBottom = Math.Clamp(size.Y * 0.048f, 30f, 44f);
+        var marginBottom = Math.Clamp(size.Y * 0.038f, 24f, 34f);
 
         // Left 4-way D-pad (cross layout in bottom-left thumb zone)
         var leftCenterX = marginX + unit * 1.5f + gap;

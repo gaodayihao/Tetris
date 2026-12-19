@@ -579,11 +579,11 @@ public sealed partial class VersusMatchController : Control
 
         if (showPad)
         {
-            // Above right 4 virtual icon buttons (~140x280 inner mini-board)
+            // Above enlarged right 4 virtual icon buttons (clear top edge at y ~= 402)
             _opponentBoard.OffsetLeft = -256f;
             _opponentBoard.OffsetRight = -16f;
             _opponentBoard.OffsetTop = 8f;
-            _opponentBoard.OffsetBottom = 376f;
+            _opponentBoard.OffsetBottom = 336f;
         }
         else
         {
