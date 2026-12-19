@@ -23,7 +23,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
 
     public CollapsibleStatsCard()
     {
-        CustomMinimumSize = new Vector2(216f, 0f);
+        CustomMinimumSize = new Vector2(232f, 0f);
         SizeFlagsVertical = SizeFlags.ShrinkBegin;
         AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 8));
 
@@ -66,7 +66,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        titleLbl.AddThemeFontSizeOverride("font_size", 11);
+        titleLbl.AddThemeFontSizeOverride("font_size", 14);
         titleLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         titleRow.AddChild(titleLbl);
 
@@ -76,7 +76,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _chevronLabel.AddThemeFontSizeOverride("font_size", 13);
+        _chevronLabel.AddThemeFontSizeOverride("font_size", 18);
         _chevronLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         titleRow.AddChild(_chevronLabel);
         headerVBox.AddChild(titleRow);
@@ -86,7 +86,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             Text = "0",
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _scoreLabel.AddThemeFontSizeOverride("font_size", 24);
+        _scoreLabel.AddThemeFontSizeOverride("font_size", 28);
         _scoreLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         headerVBox.AddChild(_scoreLabel);
 
@@ -97,7 +97,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
         };
         _primarySubRow.AddThemeConstantOverride("separation", 6);
         _primarySubKey = new Label { Text = "LINES", MouseFilter = MouseFilterEnum.Ignore };
-        _primarySubKey.AddThemeFontSizeOverride("font_size", 11);
+        _primarySubKey.AddThemeFontSizeOverride("font_size", 14);
         _primarySubKey.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         _primarySubRow.AddChild(_primarySubKey);
 
@@ -108,14 +108,14 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _primarySubVal.AddThemeFontSizeOverride("font_size", 14);
+        _primarySubVal.AddThemeFontSizeOverride("font_size", 18);
         _primarySubVal.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
         _primarySubRow.AddChild(_primarySubVal);
         headerVBox.AddChild(_primarySubRow);
 
         // Measure headerVBox inside _headerBtn cleanly
         headerVBox.SetAnchorsPreset(LayoutPreset.FullRect);
-        _headerBtn.CustomMinimumSize = new Vector2(190f, 44f);
+        _headerBtn.CustomMinimumSize = new Vector2(204f, 54f);
         _headerBtn.AddChild(headerVBox);
         _headerBtn.Pressed += () => SetExpanded(!_expanded);
         root.AddChild(_headerBtn);
@@ -136,12 +136,12 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
         box.AddThemeConstantOverride("separation", 1);
 
         var k = new Label { Text = key };
-        k.AddThemeFontSizeOverride("font_size", 10);
+        k.AddThemeFontSizeOverride("font_size", 13);
         k.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         box.AddChild(k);
 
         var v = new Label { Text = initialValue };
-        v.AddThemeFontSizeOverride("font_size", 15);
+        v.AddThemeFontSizeOverride("font_size", 19);
         v.AddThemeColorOverride("font_color", valueColor);
         box.AddChild(v);
 
@@ -159,14 +159,14 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
         if (string.IsNullOrEmpty(label) || value is null)
         {
             _primarySubRow.Visible = false;
-            _headerBtn.CustomMinimumSize = new Vector2(190f, 44f);
+            _headerBtn.CustomMinimumSize = new Vector2(204f, 54f);
             return;
         }
 
         _primarySubKey.Text = label;
         _primarySubVal.Text = value;
         _primarySubRow.Visible = true;
-        _headerBtn.CustomMinimumSize = new Vector2(190f, 68f);
+        _headerBtn.CustomMinimumSize = new Vector2(204f, 82f);
     }
 
     public void SetExpanded(bool expanded)

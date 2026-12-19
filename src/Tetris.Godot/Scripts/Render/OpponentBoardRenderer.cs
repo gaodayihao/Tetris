@@ -48,7 +48,7 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             ClipText = true,
         };
-        _nameLabel.AddThemeFontSizeOverride("font_size", 13);
+        _nameLabel.AddThemeFontSizeOverride("font_size", 17);
         _nameLabel.AddThemeColorOverride("font_color", ThemePalette.WarnOrange);
         header.AddChild(_nameLabel);
 
@@ -57,7 +57,7 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             Text = "0",
             HorizontalAlignment = HorizontalAlignment.Right,
         };
-        _scoreLabel.AddThemeFontSizeOverride("font_size", 14);
+        _scoreLabel.AddThemeFontSizeOverride("font_size", 18);
         _scoreLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         header.AddChild(_scoreLabel);
         root.AddChild(header);
@@ -67,7 +67,7 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             Text = "LINES 0",
             HorizontalAlignment = HorizontalAlignment.Left,
         };
-        _metaLabel.AddThemeFontSizeOverride("font_size", 11);
+        _metaLabel.AddThemeFontSizeOverride("font_size", 14);
         _metaLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         root.AddChild(_metaLabel);
 

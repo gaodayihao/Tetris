@@ -1,5 +1,6 @@
 using Godot;
 using Tetris.Core.Model;
+using Tetris.Godot.Persistence;
 using Tetris.Godot.Render;
 
 namespace Tetris.Godot.GameInput;
@@ -39,8 +40,21 @@ public sealed partial class VirtualPad : Control
     private readonly Dictionary<GameInputAction, int> _actionRefCount = new();
     private PadButtonDef[] _buttons = [];
     private Vector2 _lastLayoutSize;
+    private float _padScale = 1.0f;
+    private Vector2 _leftOffset;
+    private Vector2 _rightOffset;
     private bool _hasSeenRealTouch;
     private bool _inputEnabled = true;
+
+    public void ApplySettings(SettingsData settings)
+    {
+        _padScale = Math.Clamp(settings.VirtualPadScale, 0.70f, 1.50f);
+        _leftOffset = new Vector2(settings.LeftPadOffsetX, settings.LeftPadOffsetY);
+        _rightOffset = new Vector2(settings.RightPadOffsetX, settings.RightPadOffsetY);
+        _lastLayoutSize = Vector2.Zero;
+        EnsureLayout();
+        QueueRedraw();
+    }
 
     public bool InputEnabled
     {
@@ -495,31 +509,47 @@ public sealed partial class VirtualPad : Control
 
         _lastLayoutSize = size;
 
-        var unit = Math.Clamp(size.Y * 0.128f, 76f, 102f);
+        var unit = Math.Clamp(size.Y * 0.128f * _padScale, 56f, 138f);
         var gap = MathF.Round(unit * 0.08f);
         var padWidth = unit * 3f + gap * 2f;
-        var maxSafeMarginX = Math.Max(28f, (size.X - 600f) * 0.5f - padWidth);
+        var padHeight = unit * 3f + gap * 2f;
+        var baseUnit = Math.Clamp(size.Y * 0.128f, 76f, 102f);
+        var baseGap = MathF.Round(baseUnit * 0.08f);
+        var basePadWidth = baseUnit * 3f + baseGap * 2f;
+        var maxSafeMarginX = Math.Max(28f, (size.X - 600f) * 0.5f - basePadWidth);
         var desiredMarginX = Math.Clamp(size.X * 0.085f, 68f, 156f);
         var marginX = Math.Min(desiredMarginX, maxSafeMarginX);
         var marginBottom = Math.Clamp(size.Y * 0.038f, 24f, 34f);
 
-        // Left 4-way D-pad (cross layout in bottom-left thumb zone)
-        var leftCenterX = marginX + unit * 1.5f + gap;
-        var bottomY = size.Y - marginBottom - unit;
-        var midY = bottomY - unit - gap;
-        var topY = midY - unit - gap;
+        var halfW = padWidth * 0.5f;
+        var halfH = padHeight * 0.5f;
+        var baseCenterY = size.Y - marginBottom - halfH;
 
-        var dpadUp = new Rect2(leftCenterX - unit * 0.5f, topY, unit, unit);
-        var dpadDown = new Rect2(leftCenterX - unit * 0.5f, bottomY, unit, unit);
-        var dpadLeft = new Rect2(leftCenterX - unit * 1.5f - gap, midY, unit, unit);
-        var dpadRight = new Rect2(leftCenterX + unit * 0.5f + gap, midY, unit, unit);
+        // Left 4-way D-pad (cross layout in bottom-left thumb zone + user offset clamped inside viewport)
+        var baseLeftCenterX = marginX + baseUnit * 1.5f + baseGap;
+        var leftCenterX = Math.Clamp(baseLeftCenterX + _leftOffset.X, halfW + 8f, size.X - halfW - 8f);
+        var leftCenterY = Math.Clamp(baseCenterY + _leftOffset.Y, halfH + 56f, size.Y - halfH - 8f);
+        var leftTopY = leftCenterY - halfH;
+        var leftMidY = leftCenterY - unit * 0.5f;
+        var leftBotY = leftCenterY + halfH - unit;
 
-        // Right 4 action buttons (diamond layout, pure vector icons without text)
-        var rightCenterX = size.X - marginX - unit * 1.5f - gap;
-        var actTop = new Rect2(rightCenterX - unit * 0.5f, topY, unit, unit);
-        var actBottom = new Rect2(rightCenterX - unit * 0.5f, bottomY, unit, unit);
-        var actLeft = new Rect2(rightCenterX - unit * 1.5f - gap, midY, unit, unit);
-        var actRight = new Rect2(rightCenterX + unit * 0.5f + gap, midY, unit, unit);
+        var dpadUp = new Rect2(leftCenterX - unit * 0.5f, leftTopY, unit, unit);
+        var dpadDown = new Rect2(leftCenterX - unit * 0.5f, leftBotY, unit, unit);
+        var dpadLeft = new Rect2(leftCenterX - unit * 1.5f - gap, leftMidY, unit, unit);
+        var dpadRight = new Rect2(leftCenterX + unit * 0.5f + gap, leftMidY, unit, unit);
+
+        // Right 4 action buttons (diamond layout, pure vector icons without text + user offset clamped inside viewport)
+        var baseRightCenterX = size.X - marginX - baseUnit * 1.5f - baseGap;
+        var rightCenterX = Math.Clamp(baseRightCenterX + _rightOffset.X, halfW + 8f, size.X - halfW - 8f);
+        var rightCenterY = Math.Clamp(baseCenterY + _rightOffset.Y, halfH + 56f, size.Y - halfH - 8f);
+        var rightTopY = rightCenterY - halfH;
+        var rightMidY = rightCenterY - unit * 0.5f;
+        var rightBotY = rightCenterY + halfH - unit;
+
+        var actTop = new Rect2(rightCenterX - unit * 0.5f, rightTopY, unit, unit);
+        var actBottom = new Rect2(rightCenterX - unit * 0.5f, rightBotY, unit, unit);
+        var actLeft = new Rect2(rightCenterX - unit * 1.5f - gap, rightMidY, unit, unit);
+        var actRight = new Rect2(rightCenterX + unit * 0.5f + gap, rightMidY, unit, unit);
 
         var moveColor = ThemePalette.BorderAccent;
         _buttons =

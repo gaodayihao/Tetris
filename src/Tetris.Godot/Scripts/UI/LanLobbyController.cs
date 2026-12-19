@@ -286,7 +286,7 @@ public sealed partial class LanLobbyController : Control
                 Text = "暂未发现局域网房间。\n请确保双方连接同一 Wi-Fi 或热点，或使用下方手动 IP 直连。",
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
-            empty.AddThemeFontSizeOverride("font_size", 14);
+            empty.AddThemeFontSizeOverride("font_size", 18);
             empty.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
             _roomListBox.AddChild(empty);
             return;
@@ -295,22 +295,22 @@ public sealed partial class LanLobbyController : Control
         foreach (var room in rooms)
         {
             var card = new PanelContainer();
-            card.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, ThemePalette.Border, 1, 8));
+            card.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, ThemePalette.Border, 1, 10));
             var margin = new MarginContainer();
-            margin.AddThemeConstantOverride("margin_left", 14);
-            margin.AddThemeConstantOverride("margin_right", 14);
-            margin.AddThemeConstantOverride("margin_top", 10);
-            margin.AddThemeConstantOverride("margin_bottom", 10);
+            margin.AddThemeConstantOverride("margin_left", 18);
+            margin.AddThemeConstantOverride("margin_right", 18);
+            margin.AddThemeConstantOverride("margin_top", 12);
+            margin.AddThemeConstantOverride("margin_bottom", 12);
             card.AddChild(margin);
 
             var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 12);
+            row.AddThemeConstantOverride("separation", 14);
             margin.AddChild(row);
 
             var info = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-            info.AddThemeConstantOverride("separation", 2);
+            info.AddThemeConstantOverride("separation", 4);
             var nameLbl = new Label { Text = $"{room.Beacon.RoomName}  ({room.Beacon.PlayerCount}/{room.Beacon.MaxPlayers})" };
-            nameLbl.AddThemeFontSizeOverride("font_size", 16);
+            nameLbl.AddThemeFontSizeOverride("font_size", 21);
             nameLbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
             info.AddChild(nameLbl);
 
@@ -324,13 +324,13 @@ public sealed partial class LanLobbyController : Control
             var primaryIp = room.CandidateIps.Count > 0 ? room.CandidateIps[0] : "未知";
             var extraNicText = room.CandidateIps.Count > 1 ? $" (+{room.CandidateIps.Count - 1} 备用网卡)" : "";
             var detailLbl = new Label { Text = $"房主：{room.Beacon.HostName}  ·  {primaryIp}:{room.Beacon.GamePort}{extraNicText}  ·  {stateText}" };
-            detailLbl.AddThemeFontSizeOverride("font_size", 12);
+            detailLbl.AddThemeFontSizeOverride("font_size", 15);
             detailLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
             info.AddChild(detailLbl);
             row.AddChild(info);
 
-            var joinBtn = ThemePalette.MakeStyledButton("加入", ThemePalette.GetPieceColor(PieceType.I), 15);
-            joinBtn.CustomMinimumSize = new Vector2(84f, 40f);
+            var joinBtn = ThemePalette.MakeStyledButton("加入", ThemePalette.GetPieceColor(PieceType.I), 19);
+            joinBtn.CustomMinimumSize = new Vector2(108f, 50f);
             joinBtn.Disabled = room.Beacon.State != RoomState.Lobby || room.Beacon.PlayerCount >= room.Beacon.MaxPlayers || room.CandidateIps.Count == 0;
             var targetIps = room.CandidateIps;
             var targetPort = room.Beacon.GamePort;
@@ -370,8 +370,8 @@ public sealed partial class LanLobbyController : Control
         topBar.AddThemeConstantOverride("separation", 16);
         topMargin.AddChild(topBar);
 
-        var backBtn = ThemePalette.MakeStyledButton("返回主菜单", ThemePalette.TextMuted, 15);
-        backBtn.CustomMinimumSize = new Vector2(116f, 38f);
+        var backBtn = ThemePalette.MakeStyledButton("返回主菜单", ThemePalette.TextMuted, 18);
+        backBtn.CustomMinimumSize = new Vector2(142f, 44f);
         backBtn.Pressed += OnBackToMenuPressed;
         topBar.AddChild(backBtn);
 
@@ -382,7 +382,7 @@ public sealed partial class LanLobbyController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        title.AddThemeFontSizeOverride("font_size", 24);
+        title.AddThemeFontSizeOverride("font_size", 28);
         title.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
         topBar.AddChild(title);
 
@@ -392,7 +392,7 @@ public sealed partial class LanLobbyController : Control
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _localIpsLabel.AddThemeFontSizeOverride("font_size", 14);
+        _localIpsLabel.AddThemeFontSizeOverride("font_size", 17);
         _localIpsLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         topBar.AddChild(_localIpsLabel);
 
@@ -426,7 +426,7 @@ public sealed partial class LanLobbyController : Control
         hm.AddChild(hv);
 
         var hostTitle = new Label { Text = "创建房间（房主）" };
-        hostTitle.AddThemeFontSizeOverride("font_size", 20);
+        hostTitle.AddThemeFontSizeOverride("font_size", 24);
         hostTitle.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.I));
         hv.AddChild(hostTitle);
 
@@ -434,11 +434,12 @@ public sealed partial class LanLobbyController : Control
         _roomNameEdit = AddLabeledInput(hv, "房间名称", "俄罗斯方块1v1");
 
         var comboLbl = new Label { Text = "Combo 连击限时" };
-        comboLbl.AddThemeFontSizeOverride("font_size", 14);
+        comboLbl.AddThemeFontSizeOverride("font_size", 18);
         comboLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         hv.AddChild(comboLbl);
 
-        _comboOpt = new OptionButton();
+        _comboOpt = new OptionButton { CustomMinimumSize = new Vector2(0f, 44f) };
+        _comboOpt.AddThemeFontSizeOverride("font_size", 18);
         _comboOpt.AddItem("2.0 秒（默认）", 2000);
         _comboOpt.AddItem("3.0 秒", 3000);
         _comboOpt.AddItem("4.0 秒", 4000);
@@ -446,11 +447,12 @@ public sealed partial class LanLobbyController : Control
         hv.AddChild(_comboOpt);
 
         var roundsLbl = new Label { Text = "连打盘数（R16）" };
-        roundsLbl.AddThemeFontSizeOverride("font_size", 14);
+        roundsLbl.AddThemeFontSizeOverride("font_size", 18);
         roundsLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         hv.AddChild(roundsLbl);
 
-        _roundsOpt = new OptionButton();
+        _roundsOpt = new OptionButton { CustomMinimumSize = new Vector2(0f, 44f) };
+        _roundsOpt.AddThemeFontSizeOverride("font_size", 18);
         _roundsOpt.AddItem("5 局（默认）", 5);
         _roundsOpt.AddItem("1 局", 1);
         _roundsOpt.AddItem("10 局", 10);
@@ -464,13 +466,14 @@ public sealed partial class LanLobbyController : Control
             ButtonPressed = true,
             FocusMode = FocusModeEnum.None,
         };
+        _sameSeedToggle.AddThemeFontSizeOverride("font_size", 18);
         _sameSeedToggle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         hv.AddChild(_sameSeedToggle);
 
         hv.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
 
-        var createBtn = ThemePalette.MakeStyledButton("创建房间并等待加入", ThemePalette.GetPieceColor(PieceType.I), 19);
-        createBtn.CustomMinimumSize = new Vector2(0f, 52f);
+        var createBtn = ThemePalette.MakeStyledButton("创建房间并等待加入", ThemePalette.GetPieceColor(PieceType.I), 22);
+        createBtn.CustomMinimumSize = new Vector2(0f, 58f);
         createBtn.Pressed += OnCreateRoomPressed;
         hv.AddChild(createBtn);
 
@@ -496,12 +499,12 @@ public sealed partial class LanLobbyController : Control
             Text = "局域网自动发现房间（UDP 47888）",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        joinTitle.AddThemeFontSizeOverride("font_size", 20);
+        joinTitle.AddThemeFontSizeOverride("font_size", 24);
         joinTitle.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.2f));
         joinHeader.AddChild(joinTitle);
 
-        var refreshBtn = ThemePalette.MakeStyledButton("刷新", ThemePalette.BorderAccent, 14);
-        refreshBtn.CustomMinimumSize = new Vector2(72f, 34f);
+        var refreshBtn = ThemePalette.MakeStyledButton("刷新", ThemePalette.BorderAccent, 18);
+        refreshBtn.CustomMinimumSize = new Vector2(90f, 42f);
         refreshBtn.Pressed += () =>
         {
             RefreshLocalIps();
@@ -520,7 +523,7 @@ public sealed partial class LanLobbyController : Control
         jv.AddChild(new HSeparator());
 
         var manualLbl = new Label { Text = "手动 IP 直连（路由器禁广播 / 热点隔离兜底）" };
-        manualLbl.AddThemeFontSizeOverride("font_size", 14);
+        manualLbl.AddThemeFontSizeOverride("font_size", 17);
         manualLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         jv.AddChild(manualLbl);
 
@@ -530,18 +533,21 @@ public sealed partial class LanLobbyController : Control
         {
             PlaceholderText = "房主 IP（如 192.168.43.1 或 127.0.0.1）",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0f, 46f),
         };
+        _manualIpEdit.AddThemeFontSizeOverride("font_size", 18);
         manualRow.AddChild(_manualIpEdit);
 
         _manualPortEdit = new LineEdit
         {
             Text = ProtocolConstants.GamePort.ToString(),
-            CustomMinimumSize = new Vector2(96f, 0f),
+            CustomMinimumSize = new Vector2(106f, 46f),
         };
+        _manualPortEdit.AddThemeFontSizeOverride("font_size", 18);
         manualRow.AddChild(_manualPortEdit);
 
-        var directBtn = ThemePalette.MakeStyledButton("直连", ThemePalette.WarnOrange, 16);
-        directBtn.CustomMinimumSize = new Vector2(90f, 40f);
+        var directBtn = ThemePalette.MakeStyledButton("直连", ThemePalette.WarnOrange, 19);
+        directBtn.CustomMinimumSize = new Vector2(106f, 46f);
         directBtn.Pressed += OnManualJoinPressed;
         manualRow.AddChild(directBtn);
         jv.AddChild(manualRow);
@@ -550,33 +556,33 @@ public sealed partial class LanLobbyController : Control
         _roomView = new CenterContainer { Visible = false };
         bodyMargin.AddChild(_roomView);
 
-        var rPanel = new PanelContainer { CustomMinimumSize = new Vector2(760f, 440f) };
-        rPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 14));
+        var rPanel = new PanelContainer { CustomMinimumSize = new Vector2(960f, 540f) };
+        rPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 16));
         _roomView.AddChild(rPanel);
 
         var rm = new MarginContainer();
-        rm.AddThemeConstantOverride("margin_left", 32);
-        rm.AddThemeConstantOverride("margin_right", 32);
-        rm.AddThemeConstantOverride("margin_top", 28);
-        rm.AddThemeConstantOverride("margin_bottom", 28);
+        rm.AddThemeConstantOverride("margin_left", 38);
+        rm.AddThemeConstantOverride("margin_right", 38);
+        rm.AddThemeConstantOverride("margin_top", 30);
+        rm.AddThemeConstantOverride("margin_bottom", 30);
         rPanel.AddChild(rm);
 
         var rv = new VBoxContainer();
-        rv.AddThemeConstantOverride("separation", 18);
+        rv.AddThemeConstantOverride("separation", 20);
         rm.AddChild(rv);
 
         _roomTitleLabel = new Label { Text = "房间", HorizontalAlignment = HorizontalAlignment.Center };
-        _roomTitleLabel.AddThemeFontSizeOverride("font_size", 26);
+        _roomTitleLabel.AddThemeFontSizeOverride("font_size", 32);
         _roomTitleLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         rv.AddChild(_roomTitleLabel);
 
         _roomMetaLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
-        _roomMetaLabel.AddThemeFontSizeOverride("font_size", 15);
+        _roomMetaLabel.AddThemeFontSizeOverride("font_size", 20);
         _roomMetaLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         rv.AddChild(_roomMetaLabel);
 
         var cardsRow = new HBoxContainer();
-        cardsRow.AddThemeConstantOverride("separation", 24);
+        cardsRow.AddThemeConstantOverride("separation", 28);
         cardsRow.SizeFlagsVertical = SizeFlags.ExpandFill;
         rv.AddChild(cardsRow);
 
@@ -584,16 +590,16 @@ public sealed partial class LanLobbyController : Control
         (_guestCardName, _guestCardReady) = AddPlayerSlotCard(cardsRow, "PLAYER 1 · 客机", ThemePalette.WarnOrange);
 
         var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        btnRow.AddThemeConstantOverride("separation", 20);
+        btnRow.AddThemeConstantOverride("separation", 26);
         rv.AddChild(btnRow);
 
-        _readyBtn = ThemePalette.MakeStyledButton("准备就绪", ThemePalette.CounterCyan, 20);
-        _readyBtn.CustomMinimumSize = new Vector2(220f, 52f);
+        _readyBtn = ThemePalette.MakeStyledButton("准备就绪", ThemePalette.CounterCyan, 23);
+        _readyBtn.CustomMinimumSize = new Vector2(260f, 60f);
         _readyBtn.Pressed += OnReadyPressed;
         btnRow.AddChild(_readyBtn);
 
-        var leaveBtn = ThemePalette.MakeStyledButton("离开房间", ThemePalette.DangerRed, 18);
-        leaveBtn.CustomMinimumSize = new Vector2(180f, 52f);
+        var leaveBtn = ThemePalette.MakeStyledButton("离开房间", ThemePalette.DangerRed, 22);
+        leaveBtn.CustomMinimumSize = new Vector2(220f, 60f);
         leaveBtn.Pressed += OnLeaveRoomPressed;
         btnRow.AddChild(leaveBtn);
 
@@ -609,7 +615,7 @@ public sealed partial class LanLobbyController : Control
             Text = "就绪",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        _statusLabel.AddThemeFontSizeOverride("font_size", 14);
+        _statusLabel.AddThemeFontSizeOverride("font_size", 17);
         _statusLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         footerMargin.AddChild(_statusLabel);
     }
@@ -617,11 +623,12 @@ public sealed partial class LanLobbyController : Control
     private static LineEdit AddLabeledInput(VBoxContainer parent, string label, string defaultValue)
     {
         var lbl = new Label { Text = label };
-        lbl.AddThemeFontSizeOverride("font_size", 14);
+        lbl.AddThemeFontSizeOverride("font_size", 18);
         lbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         parent.AddChild(lbl);
 
-        var edit = new LineEdit { Text = defaultValue };
+        var edit = new LineEdit { Text = defaultValue, CustomMinimumSize = new Vector2(0f, 44f) };
+        edit.AddThemeFontSizeOverride("font_size", 18);
         parent.AddChild(edit);
         return edit;
     }
@@ -629,25 +636,25 @@ public sealed partial class LanLobbyController : Control
     private static (Label NameLabel, Label ReadyLabel) AddPlayerSlotCard(HBoxContainer parent, string slotTitle, Color accent)
     {
         var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 1, 10));
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 2, 12));
         parent.AddChild(panel);
 
         var vb = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        vb.AddThemeConstantOverride("separation", 12);
+        vb.AddThemeConstantOverride("separation", 16);
         panel.AddChild(vb);
 
         var header = new Label { Text = slotTitle, HorizontalAlignment = HorizontalAlignment.Center };
-        header.AddThemeFontSizeOverride("font_size", 14);
+        header.AddThemeFontSizeOverride("font_size", 19);
         header.AddThemeColorOverride("font_color", accent);
         vb.AddChild(header);
 
         var nameLbl = new Label { Text = "--", HorizontalAlignment = HorizontalAlignment.Center };
-        nameLbl.AddThemeFontSizeOverride("font_size", 22);
+        nameLbl.AddThemeFontSizeOverride("font_size", 30);
         nameLbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         vb.AddChild(nameLbl);
 
         var readyLbl = new Label { Text = "未准备", HorizontalAlignment = HorizontalAlignment.Center };
-        readyLbl.AddThemeFontSizeOverride("font_size", 18);
+        readyLbl.AddThemeFontSizeOverride("font_size", 24);
         readyLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         vb.AddChild(readyLbl);
 

@@ -15,6 +15,7 @@ public sealed partial class SettingsPanel : Control
     private HSlider _arrSlider = null!;
     private OptionButton _sdfOption = null!;
     private CheckButton _forcePad = null!;
+    private LayoutCustomizeOverlay _layoutOverlay = null!;
     private Label _bgmVal = null!;
     private Label _sfxVal = null!;
     private Label _dasVal = null!;
@@ -41,30 +42,37 @@ public sealed partial class SettingsPanel : Control
 
         var panel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(520f, 460f),
+            CustomMinimumSize = new Vector2(720f, 600f),
         };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 12));
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 14));
         center.AddChild(panel);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 28);
-        margin.AddThemeConstantOverride("margin_right", 28);
+        margin.AddThemeConstantOverride("margin_left", 30);
+        margin.AddThemeConstantOverride("margin_right", 30);
         margin.AddThemeConstantOverride("margin_top", 22);
         margin.AddThemeConstantOverride("margin_bottom", 22);
         panel.AddChild(margin);
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 12);
-        margin.AddChild(vbox);
+        var outerVBox = new VBoxContainer();
+        outerVBox.AddThemeConstantOverride("separation", 12);
+        margin.AddChild(outerVBox);
 
         var title = new Label
         {
             Text = "设置",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        title.AddThemeFontSizeOverride("font_size", 24);
+        title.AddThemeFontSizeOverride("font_size", 28);
         title.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
-        vbox.AddChild(title);
+        outerVBox.AddChild(title);
+
+        var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        outerVBox.AddChild(scroll);
+
+        var vbox = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        vbox.AddThemeConstantOverride("separation", 12);
+        scroll.AddChild(vbox);
 
         (_bgmSlider, _bgmVal) = AddSliderRow(vbox, "BGM 音量", 0, 100, 1, v =>
         {
@@ -105,10 +113,13 @@ public sealed partial class SettingsPanel : Control
 
         var sdfRow = new HBoxContainer();
         sdfRow.AddThemeConstantOverride("separation", 12);
-        var sdfLbl = new Label { Text = "软降倍率 (SDF)", CustomMinimumSize = new Vector2(150f, 0f) };
+        var sdfLbl = new Label { Text = "软降倍率 (SDF)", CustomMinimumSize = new Vector2(180f, 0f) };
+        sdfLbl.AddThemeFontSizeOverride("font_size", 18);
         sdfLbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         sdfRow.AddChild(sdfLbl);
         _sdfOption = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        _sdfOption.AddThemeFontSizeOverride("font_size", 18);
+        _sdfOption.CustomMinimumSize = new Vector2(0f, 42f);
         _sdfOption.AddItem("5×", 5);
         _sdfOption.AddItem("10×", 10);
         _sdfOption.AddItem("20× (默认)", 20);
@@ -127,18 +138,42 @@ public sealed partial class SettingsPanel : Control
             EmitChanged();
         });
 
-        var spacer = new Control { SizeFlagsVertical = SizeFlags.ExpandFill };
-        vbox.AddChild(spacer);
+        var layoutBtnRow = new HBoxContainer();
+        layoutBtnRow.AddThemeConstantOverride("separation", 14);
+        vbox.AddChild(layoutBtnRow);
 
-        var closeBtn = ThemePalette.MakeStyledButton("完成", ThemePalette.BorderAccent, 18);
-        closeBtn.CustomMinimumSize = new Vector2(180f, 44f);
+        var customizeBtn = ThemePalette.MakeStyledButton("自定义按键大小与布局", ThemePalette.CounterCyan, 19);
+        customizeBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        customizeBtn.CustomMinimumSize = new Vector2(0f, 50f);
+        customizeBtn.Pressed += () => _layoutOverlay.Open(_settings);
+        layoutBtnRow.AddChild(customizeBtn);
+
+        var resetLayoutBtn = ThemePalette.MakeStyledButton("一键重置布局", ThemePalette.WarnOrange, 18);
+        resetLayoutBtn.CustomMinimumSize = new Vector2(170f, 50f);
+        resetLayoutBtn.Pressed += () =>
+        {
+            _settings.ResetLayoutDefaults();
+            EmitChanged();
+        };
+        layoutBtnRow.AddChild(resetLayoutBtn);
+
+        var closeBtn = ThemePalette.MakeStyledButton("完成", ThemePalette.BorderAccent, 20);
+        closeBtn.CustomMinimumSize = new Vector2(220f, 50f);
         closeBtn.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         closeBtn.Pressed += () =>
         {
             Visible = false;
             Closed?.Invoke();
         };
-        vbox.AddChild(closeBtn);
+        outerVBox.AddChild(closeBtn);
+
+        _layoutOverlay = new LayoutCustomizeOverlay { Name = "LayoutCustomizeOverlay" };
+        _layoutOverlay.SettingsChanged += s =>
+        {
+            _settings = s;
+            SettingsChanged?.Invoke(s);
+        };
+        AddChild(_layoutOverlay);
     }
 
     public void Open(SettingsData settings)
@@ -188,7 +223,8 @@ public sealed partial class SettingsPanel : Control
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 12);
 
-        var lbl = new Label { Text = labelText, CustomMinimumSize = new Vector2(150f, 0f) };
+        var lbl = new Label { Text = labelText, CustomMinimumSize = new Vector2(180f, 0f) };
+        lbl.AddThemeFontSizeOverride("font_size", 18);
         lbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         row.AddChild(lbl);
 
@@ -199,15 +235,17 @@ public sealed partial class SettingsPanel : Control
             Step = step,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            CustomMinimumSize = new Vector2(0f, 34f),
         };
         slider.ValueChanged += v => onChanged(v);
         row.AddChild(slider);
 
         var valLbl = new Label
         {
-            CustomMinimumSize = new Vector2(88f, 0f),
+            CustomMinimumSize = new Vector2(116f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
         };
+        valLbl.AddThemeFontSizeOverride("font_size", 18);
         valLbl.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         row.AddChild(valLbl);
 
@@ -222,6 +260,7 @@ public sealed partial class SettingsPanel : Control
             Text = text,
             FocusMode = FocusModeEnum.None,
         };
+        toggle.AddThemeFontSizeOverride("font_size", 18);
         toggle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         toggle.Toggled += on => onToggled(on);
         parent.AddChild(toggle);

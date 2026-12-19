@@ -67,24 +67,24 @@ public sealed partial class MainMenuController : Control
             Text = "MODERN LAN VERSUS  ·  FC 8-BIT EDITION",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        subtitle.AddThemeFontSizeOverride("font_size", 14);
+        subtitle.AddThemeFontSizeOverride("font_size", 17);
         subtitle.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         left.AddChild(subtitle);
 
         left.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 18f) });
 
-        var marathonBtn = ThemePalette.MakeStyledButton("无尽马拉松", ThemePalette.GetPieceColor(PieceType.I), 22);
-        marathonBtn.CustomMinimumSize = new Vector2(0f, 54f);
+        var marathonBtn = ThemePalette.MakeStyledButton("无尽马拉松", ThemePalette.GetPieceColor(PieceType.I), 26);
+        marathonBtn.CustomMinimumSize = new Vector2(0f, 62f);
         marathonBtn.Pressed += () => LaunchSinglePlayer(GameMode.Marathon);
         left.AddChild(marathonBtn);
 
-        var sprintBtn = ThemePalette.MakeStyledButton("40 行竞速", ThemePalette.GetPieceColor(PieceType.T), 22);
-        sprintBtn.CustomMinimumSize = new Vector2(0f, 54f);
+        var sprintBtn = ThemePalette.MakeStyledButton("40 行竞速", ThemePalette.GetPieceColor(PieceType.T), 26);
+        sprintBtn.CustomMinimumSize = new Vector2(0f, 62f);
         sprintBtn.Pressed += () => LaunchSinglePlayer(GameMode.Sprint40L);
         left.AddChild(sprintBtn);
 
-        var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战", ThemePalette.GetPieceColor(PieceType.L), 20);
-        lanBtn.CustomMinimumSize = new Vector2(0f, 52f);
+        var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战", ThemePalette.GetPieceColor(PieceType.L), 25);
+        lanBtn.CustomMinimumSize = new Vector2(0f, 60f);
         lanBtn.Pressed += () =>
         {
             _audio.PlaySfx(SfxKind.UiClick);
@@ -92,8 +92,8 @@ public sealed partial class MainMenuController : Control
         };
         left.AddChild(lanBtn);
 
-        var settingsBtn = ThemePalette.MakeStyledButton("设置（音效 / 手感）", ThemePalette.BorderAccent, 18);
-        settingsBtn.CustomMinimumSize = new Vector2(0f, 48f);
+        var settingsBtn = ThemePalette.MakeStyledButton("设置（音效 / 手感 / 布局）", ThemePalette.BorderAccent, 22);
+        settingsBtn.CustomMinimumSize = new Vector2(0f, 56f);
         settingsBtn.Pressed += () =>
         {
             _audio.PlaySfx(SfxKind.UiClick);
@@ -101,13 +101,13 @@ public sealed partial class MainMenuController : Control
         };
         left.AddChild(settingsBtn);
 
-        var quitBtn = ThemePalette.MakeStyledButton("退出", ThemePalette.TextMuted, 17);
-        quitBtn.CustomMinimumSize = new Vector2(0f, 44f);
+        var quitBtn = ThemePalette.MakeStyledButton("退出", ThemePalette.TextMuted, 20);
+        quitBtn.CustomMinimumSize = new Vector2(0f, 50f);
         quitBtn.Pressed += () => GetTree().Quit(0);
         left.AddChild(quitBtn);
 
         // Right: Records & Controls Summary
-        var rightPanel = new PanelContainer { CustomMinimumSize = new Vector2(360f, 0f) };
+        var rightPanel = new PanelContainer { CustomMinimumSize = new Vector2(420f, 0f) };
         rightPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 12));
         hbox.AddChild(rightPanel);
 
@@ -123,7 +123,7 @@ public sealed partial class MainMenuController : Control
         margin.AddChild(rv);
 
         var recHeader = new Label { Text = "个人最佳记录" };
-        recHeader.AddThemeFontSizeOverride("font_size", 20);
+        recHeader.AddThemeFontSizeOverride("font_size", 24);
         recHeader.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
         rv.AddChild(recHeader);
 
@@ -145,7 +145,7 @@ public sealed partial class MainMenuController : Control
         rv.AddChild(sep2);
 
         var ctrlHeader = new Label { Text = "键盘默认键位" };
-        ctrlHeader.AddThemeFontSizeOverride("font_size", 16);
+        ctrlHeader.AddThemeFontSizeOverride("font_size", 20);
         ctrlHeader.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         rv.AddChild(ctrlHeader);
 
@@ -157,7 +157,7 @@ public sealed partial class MainMenuController : Control
                    "C / Shift  暂存 (Hold)   ·   Esc  暂停\n" +
                    "R  重开   ·   F9  调试注入 4 行垃圾行",
         };
-        ctrlBody.AddThemeFontSizeOverride("font_size", 14);
+        ctrlBody.AddThemeFontSizeOverride("font_size", 16);
         ctrlBody.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         rv.AddChild(ctrlBody);
     }
@@ -173,12 +173,12 @@ public sealed partial class MainMenuController : Control
     {
         var row = new HBoxContainer();
         var k = new Label { Text = label, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        k.AddThemeFontSizeOverride("font_size", 15);
+        k.AddThemeFontSizeOverride("font_size", 18);
         k.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         row.AddChild(k);
 
         var v = new Label { Text = value, HorizontalAlignment = HorizontalAlignment.Right };
-        v.AddThemeFontSizeOverride("font_size", 16);
+        v.AddThemeFontSizeOverride("font_size", 19);
         v.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         row.AddChild(v);
         parent.AddChild(row);

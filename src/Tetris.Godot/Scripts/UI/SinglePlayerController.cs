@@ -20,6 +20,7 @@ public sealed partial class SinglePlayerController : Control
 
     private TetrisGame _game = null!;
     private HBoxContainer _playRow = null!;
+    private VBoxContainer _topLeft = null!;
     private CollapsibleStatsCard _statsCard = null!;
     private BoardRenderer _boardRenderer = null!;
     private PiecePreviewControl _holdPreview = null!;
@@ -373,11 +374,16 @@ public sealed partial class SinglePlayerController : Control
     private void ApplyInputLayout()
     {
         var showPad = _gamepadDetector.ShouldShowVirtualPad(_settings);
+        _virtualPad.ApplySettings(_settings);
         _virtualPad.Visible = showPad;
         if (!showPad)
         {
             _virtualPad.ResetTouches();
         }
+
+        _topLeft.OffsetLeft = 24f + _settings.TopLeftOffsetX;
+        _topLeft.OffsetRight = 258f + _settings.TopLeftOffsetX;
+        _topLeft.OffsetTop = 8f + _settings.TopLeftOffsetY;
 
         if (_gamepadDetector.HasGamepad)
         {
@@ -460,8 +466,8 @@ public sealed partial class SinglePlayerController : Control
         topBar.AddThemeConstantOverride("separation", 12);
         topMargin.AddChild(topBar);
 
-        var backBtn = ThemePalette.MakeStyledButton("返回", ThemePalette.TextMuted, 15);
-        backBtn.CustomMinimumSize = new Vector2(84f, 36f);
+        var backBtn = ThemePalette.MakeStyledButton("返回", ThemePalette.TextMuted, 18);
+        backBtn.CustomMinimumSize = new Vector2(92f, 42f);
         backBtn.Pressed += () =>
         {
             _audio.StopBgm();
@@ -476,44 +482,44 @@ public sealed partial class SinglePlayerController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _modeTitle.AddThemeFontSizeOverride("font_size", 20);
+        _modeTitle.AddThemeFontSizeOverride("font_size", 24);
         _modeTitle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         topBar.AddChild(_modeTitle);
 
         _inputModeLabel = new Label
         {
             Text = "键盘",
-            CustomMinimumSize = new Vector2(72f, 0f),
+            CustomMinimumSize = new Vector2(82f, 0f),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _inputModeLabel.AddThemeFontSizeOverride("font_size", 14);
+        _inputModeLabel.AddThemeFontSizeOverride("font_size", 17);
         _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         topBar.AddChild(_inputModeLabel);
 
         _timerLabel = new Label
         {
             Text = "00:00.00",
-            CustomMinimumSize = new Vector2(110f, 0f),
+            CustomMinimumSize = new Vector2(124f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _timerLabel.AddThemeFontSizeOverride("font_size", 20);
+        _timerLabel.AddThemeFontSizeOverride("font_size", 23);
         _timerLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         topBar.AddChild(_timerLabel);
 
-        var pauseBtn = ThemePalette.MakeStyledButton("暂停", ThemePalette.BorderAccent, 15);
-        pauseBtn.CustomMinimumSize = new Vector2(78f, 36f);
+        var pauseBtn = ThemePalette.MakeStyledButton("暂停", ThemePalette.BorderAccent, 18);
+        pauseBtn.CustomMinimumSize = new Vector2(88f, 42f);
         pauseBtn.Pressed += () => { if (!_resultShown) TogglePause(); };
         topBar.AddChild(pauseBtn);
 
-        var restartBtn = ThemePalette.MakeStyledButton("重开", ThemePalette.WarnOrange, 15);
-        restartBtn.CustomMinimumSize = new Vector2(78f, 36f);
+        var restartBtn = ThemePalette.MakeStyledButton("重开", ThemePalette.WarnOrange, 18);
+        restartBtn.CustomMinimumSize = new Vector2(88f, 42f);
         restartBtn.Pressed += () => StartNewGame(_game.Mode);
         topBar.AddChild(restartBtn);
 
-        var settingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.BorderAccent, 15);
-        settingsBtn.CustomMinimumSize = new Vector2(78f, 36f);
+        var settingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.BorderAccent, 18);
+        settingsBtn.CustomMinimumSize = new Vector2(88f, 42f);
         settingsBtn.Pressed += () =>
         {
             if (!_paused && !_resultShown)
@@ -559,14 +565,14 @@ public sealed partial class SinglePlayerController : Control
         _playRow.AddChild(_nextPreview);
 
         // Top-Left corner (above left D-pad): Hold + Collapsible Score Card (default collapsed)
-        var topLeft = new VBoxContainer
+        _topLeft = new VBoxContainer
         {
             OffsetLeft = 24f,
             OffsetTop = 8f,
-            OffsetRight = 248f,
+            OffsetRight = 258f,
         };
-        topLeft.AddThemeConstantOverride("separation", 10);
-        playArea.AddChild(topLeft);
+        _topLeft.AddThemeConstantOverride("separation", 10);
+        playArea.AddChild(_topLeft);
 
         _holdPreview = new PiecePreviewControl
         {
@@ -574,7 +580,7 @@ public sealed partial class SinglePlayerController : Control
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
         };
         _holdPreview.Configure("HOLD", 22f);
-        topLeft.AddChild(_holdPreview);
+        _topLeft.AddChild(_holdPreview);
 
         _statsCard = new CollapsibleStatsCard { Name = "CollapsibleStatsCard" };
         _levelVal = _statsCard.AddDetailItem("LEVEL", "Lv.1", ThemePalette.CounterCyan);
@@ -583,7 +589,7 @@ public sealed partial class SinglePlayerController : Control
         _tspinVal = _statsCard.AddDetailItem("T-SPIN", "0", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.25f));
         _comboVal = _statsCard.AddDetailItem("COMBO", "--", ThemePalette.WarnYellow);
         _bestVal = _statsCard.AddDetailItem("BEST", "0", ThemePalette.AccentGold);
-        topLeft.AddChild(_statsCard);
+        _topLeft.AddChild(_statsCard);
 
         // Multi-touch Virtual Pad (R6) — placed above play area and below modal overlays
         _virtualPad = new VirtualPad { Name = "VirtualPad", Visible = false };
@@ -591,13 +597,13 @@ public sealed partial class SinglePlayerController : Control
 
         // Pause Overlay
         _pauseOverlay = BuildModalOverlay(out var pv, "已暂停", ThemePalette.CounterCyan);
-        var resumeBtn = ThemePalette.MakeStyledButton("继续游戏", ThemePalette.BorderAccent, 20);
-        resumeBtn.CustomMinimumSize = new Vector2(220f, 48f);
+        var resumeBtn = ThemePalette.MakeStyledButton("继续游戏", ThemePalette.BorderAccent, 23);
+        resumeBtn.CustomMinimumSize = new Vector2(280f, 58f);
         resumeBtn.Pressed += TogglePause;
         pv.AddChild(resumeBtn);
 
-        var pauseSettingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.TextMuted, 18);
-        pauseSettingsBtn.CustomMinimumSize = new Vector2(220f, 44f);
+        var pauseSettingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.TextMuted, 22);
+        pauseSettingsBtn.CustomMinimumSize = new Vector2(280f, 54f);
         pauseSettingsBtn.Pressed += () =>
         {
             _pauseOverlay.Visible = false;
@@ -606,8 +612,8 @@ public sealed partial class SinglePlayerController : Control
         };
         pv.AddChild(pauseSettingsBtn);
 
-        var pauseMenuBtn = ThemePalette.MakeStyledButton("返回主菜单", ThemePalette.WarnOrange, 18);
-        pauseMenuBtn.CustomMinimumSize = new Vector2(220f, 44f);
+        var pauseMenuBtn = ThemePalette.MakeStyledButton("返回主菜单", ThemePalette.WarnOrange, 22);
+        pauseMenuBtn.CustomMinimumSize = new Vector2(280f, 54f);
         pauseMenuBtn.Pressed += () =>
         {
             _audio.StopBgm();
@@ -621,17 +627,17 @@ public sealed partial class SinglePlayerController : Control
         {
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        _resultBody.AddThemeFontSizeOverride("font_size", 18);
+        _resultBody.AddThemeFontSizeOverride("font_size", 22);
         _resultBody.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         resBox.AddChild(_resultBody);
 
-        var retryBtn = ThemePalette.MakeStyledButton("再来一局 (R)", ThemePalette.GetPieceColor(PieceType.I), 20);
-        retryBtn.CustomMinimumSize = new Vector2(220f, 48f);
+        var retryBtn = ThemePalette.MakeStyledButton("再来一局 (R)", ThemePalette.GetPieceColor(PieceType.I), 23);
+        retryBtn.CustomMinimumSize = new Vector2(280f, 58f);
         retryBtn.Pressed += () => StartNewGame(_game.Mode);
         resBox.AddChild(retryBtn);
 
-        var resMenuBtn = ThemePalette.MakeStyledButton("返回主菜单", ThemePalette.TextMuted, 18);
-        resMenuBtn.CustomMinimumSize = new Vector2(220f, 44f);
+        var resMenuBtn = ThemePalette.MakeStyledButton("返回主菜单", ThemePalette.TextMuted, 22);
+        resMenuBtn.CustomMinimumSize = new Vector2(280f, 54f);
         resMenuBtn.Pressed += () =>
         {
             _audio.StopBgm();
@@ -657,19 +663,19 @@ public sealed partial class SinglePlayerController : Control
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         overlay.AddChild(center);
 
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(400f, 280f) };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, titleColor, 2, 12));
+        var panel = new PanelContainer { CustomMinimumSize = new Vector2(620f, 420f) };
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, titleColor, 2, 14));
         center.AddChild(panel);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 28);
-        margin.AddThemeConstantOverride("margin_right", 28);
-        margin.AddThemeConstantOverride("margin_top", 24);
-        margin.AddThemeConstantOverride("margin_bottom", 24);
+        margin.AddThemeConstantOverride("margin_left", 36);
+        margin.AddThemeConstantOverride("margin_right", 36);
+        margin.AddThemeConstantOverride("margin_top", 28);
+        margin.AddThemeConstantOverride("margin_bottom", 28);
         panel.AddChild(margin);
 
         contentBox = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        contentBox.AddThemeConstantOverride("separation", 14);
+        contentBox.AddThemeConstantOverride("separation", 18);
         margin.AddChild(contentBox);
 
         titleLabel = new Label
@@ -677,7 +683,7 @@ public sealed partial class SinglePlayerController : Control
             Text = title,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        titleLabel.AddThemeFontSizeOverride("font_size", 28);
+        titleLabel.AddThemeFontSizeOverride("font_size", 36);
         titleLabel.AddThemeColorOverride("font_color", titleColor);
         contentBox.AddChild(titleLabel);
 

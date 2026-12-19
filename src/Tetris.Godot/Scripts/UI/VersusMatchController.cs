@@ -39,6 +39,7 @@ public sealed partial class VersusMatchController : Control
     private bool _resultVisible;
 
     private HBoxContainer _playRow = null!;
+    private VBoxContainer _topLeft = null!;
     private BoardRenderer _boardRenderer = null!;
     private PiecePreviewControl _holdPreview = null!;
     private PiecePreviewControl _nextPreview = null!;
@@ -549,11 +550,16 @@ public sealed partial class VersusMatchController : Control
     private void ApplyInputLayout()
     {
         var showPad = _gamepadDetector.ShouldShowVirtualPad(_settings);
+        _virtualPad.ApplySettings(_settings);
         _virtualPad.Visible = showPad;
         if (!showPad)
         {
             _virtualPad.ResetTouches();
         }
+
+        _topLeft.OffsetLeft = 24f + _settings.TopLeftOffsetX;
+        _topLeft.OffsetRight = 258f + _settings.TopLeftOffsetX;
+        _topLeft.OffsetTop = 8f + _settings.TopLeftOffsetY;
 
         if (_gamepadDetector.HasGamepad)
         {
@@ -577,21 +583,26 @@ public sealed partial class VersusMatchController : Control
         _garbageGauge.CustomMinimumSize = new Vector2(36f, 624f);
         _nextPreview.CustomMinimumSize = new Vector2(136f, 380f);
 
+        var oppScale = Math.Clamp(_settings.OpponentScale, 0.75f, 1.35f);
         if (showPad)
         {
-            // Above enlarged right 4 virtual icon buttons (clear top edge at y ~= 402)
-            _opponentBoard.OffsetLeft = -256f;
-            _opponentBoard.OffsetRight = -16f;
-            _opponentBoard.OffsetTop = 8f;
-            _opponentBoard.OffsetBottom = 336f;
+            // Above enlarged right 4 virtual icon buttons + custom user offset/scale
+            var w = 240f * oppScale;
+            var h = 328f * oppScale;
+            _opponentBoard.OffsetRight = -16f + _settings.OpponentOffsetX;
+            _opponentBoard.OffsetLeft = _opponentBoard.OffsetRight - w;
+            _opponentBoard.OffsetTop = 8f + _settings.OpponentOffsetY;
+            _opponentBoard.OffsetBottom = _opponentBoard.OffsetTop + h;
         }
         else
         {
-            // Expanded downward (~190x380 inner mini-board) when gamepad/PC hides virtual buttons
-            _opponentBoard.OffsetLeft = -316f;
-            _opponentBoard.OffsetRight = -20f;
-            _opponentBoard.OffsetTop = 8f;
-            _opponentBoard.OffsetBottom = 516f;
+            // Expanded downward when gamepad/PC hides virtual buttons + custom user offset/scale
+            var w = 296f * oppScale;
+            var h = 508f * oppScale;
+            _opponentBoard.OffsetRight = -20f + _settings.OpponentOffsetX;
+            _opponentBoard.OffsetLeft = _opponentBoard.OffsetRight - w;
+            _opponentBoard.OffsetTop = 8f + _settings.OpponentOffsetY;
+            _opponentBoard.OffsetBottom = _opponentBoard.OffsetTop + h;
         }
     }
 
@@ -646,8 +657,8 @@ public sealed partial class VersusMatchController : Control
         topBar.AddThemeConstantOverride("separation", 12);
         topMargin.AddChild(topBar);
 
-        var backBtn = ThemePalette.MakeStyledButton("返回大厅", ThemePalette.TextMuted, 14);
-        backBtn.CustomMinimumSize = new Vector2(96f, 36f);
+        var backBtn = ThemePalette.MakeStyledButton("返回大厅", ThemePalette.TextMuted, 17);
+        backBtn.CustomMinimumSize = new Vector2(114f, 42f);
         backBtn.Pressed += () =>
         {
             _audio.StopBgm();
@@ -663,45 +674,45 @@ public sealed partial class VersusMatchController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _matchTitleLabel.AddThemeFontSizeOverride("font_size", 20);
+        _matchTitleLabel.AddThemeFontSizeOverride("font_size", 24);
         _matchTitleLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
         topBar.AddChild(_matchTitleLabel);
 
         _inputModeLabel = new Label
         {
             Text = "键盘",
-            CustomMinimumSize = new Vector2(68f, 0f),
+            CustomMinimumSize = new Vector2(82f, 0f),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _inputModeLabel.AddThemeFontSizeOverride("font_size", 14);
+        _inputModeLabel.AddThemeFontSizeOverride("font_size", 17);
         _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         topBar.AddChild(_inputModeLabel);
 
         _pingLabel = new Label
         {
             Text = "0 ms",
-            CustomMinimumSize = new Vector2(64f, 0f),
+            CustomMinimumSize = new Vector2(76f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _pingLabel.AddThemeFontSizeOverride("font_size", 13);
+        _pingLabel.AddThemeFontSizeOverride("font_size", 16);
         _pingLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         topBar.AddChild(_pingLabel);
 
         _timerLabel = new Label
         {
             Text = "00:00.00",
-            CustomMinimumSize = new Vector2(106f, 0f),
+            CustomMinimumSize = new Vector2(120f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _timerLabel.AddThemeFontSizeOverride("font_size", 19);
+        _timerLabel.AddThemeFontSizeOverride("font_size", 23);
         _timerLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         topBar.AddChild(_timerLabel);
 
-        var settingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.BorderAccent, 14);
-        settingsBtn.CustomMinimumSize = new Vector2(72f, 36f);
+        var settingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.BorderAccent, 17);
+        settingsBtn.CustomMinimumSize = new Vector2(84f, 42f);
         settingsBtn.Pressed += () =>
         {
             _settingsPanel.Open(_settings);
@@ -737,14 +748,14 @@ public sealed partial class VersusMatchController : Control
         _playRow.AddChild(_nextPreview);
 
         // Top-left: HOLD + default-collapsed score card
-        var topLeft = new VBoxContainer
+        _topLeft = new VBoxContainer
         {
             OffsetLeft = 24f,
             OffsetTop = 8f,
-            OffsetRight = 248f,
+            OffsetRight = 258f,
         };
-        topLeft.AddThemeConstantOverride("separation", 10);
-        playArea.AddChild(topLeft);
+        _topLeft.AddThemeConstantOverride("separation", 10);
+        playArea.AddChild(_topLeft);
 
         _holdPreview = new PiecePreviewControl
         {
@@ -752,14 +763,14 @@ public sealed partial class VersusMatchController : Control
             SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
         };
         _holdPreview.Configure("HOLD", 22f);
-        topLeft.AddChild(_holdPreview);
+        _topLeft.AddChild(_holdPreview);
 
         _statsCard = new CollapsibleStatsCard { Name = "CollapsibleStatsCard" };
         _linesVal = _statsCard.AddDetailItem("LINES", "0", ThemePalette.TextPrimary);
         _ppsVal = _statsCard.AddDetailItem("PPS", "0.00", ThemePalette.TextPrimary);
         _tspinVal = _statsCard.AddDetailItem("T-SPIN", "0", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.25f));
         _comboVal = _statsCard.AddDetailItem("COMBO", "--", ThemePalette.WarnYellow);
-        topLeft.AddChild(_statsCard);
+        _topLeft.AddChild(_statsCard);
 
         // Top-right: Opponent mini-board
         _opponentBoard = new OpponentBoardRenderer
@@ -807,33 +818,33 @@ public sealed partial class VersusMatchController : Control
         resCenter.SetAnchorsPreset(LayoutPreset.FullRect);
         _resultOverlay.AddChild(resCenter);
 
-        var resPanel = new PanelContainer { CustomMinimumSize = new Vector2(580f, 360f) };
-        resPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.AccentGold, 2, 14));
+        var resPanel = new PanelContainer { CustomMinimumSize = new Vector2(860f, 520f) };
+        resPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.AccentGold, 2, 16));
         resCenter.AddChild(resPanel);
 
         var resMargin = new MarginContainer();
-        resMargin.AddThemeConstantOverride("margin_left", 30);
-        resMargin.AddThemeConstantOverride("margin_right", 30);
-        resMargin.AddThemeConstantOverride("margin_top", 24);
-        resMargin.AddThemeConstantOverride("margin_bottom", 24);
+        resMargin.AddThemeConstantOverride("margin_left", 38);
+        resMargin.AddThemeConstantOverride("margin_right", 38);
+        resMargin.AddThemeConstantOverride("margin_top", 30);
+        resMargin.AddThemeConstantOverride("margin_bottom", 30);
         resPanel.AddChild(resMargin);
 
         var rv = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        rv.AddThemeConstantOverride("separation", 14);
+        rv.AddThemeConstantOverride("separation", 18);
         resMargin.AddChild(rv);
 
         _resultTitle = new Label { Text = "本局结算", HorizontalAlignment = HorizontalAlignment.Center };
-        _resultTitle.AddThemeFontSizeOverride("font_size", 30);
+        _resultTitle.AddThemeFontSizeOverride("font_size", 40);
         _resultTitle.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
         rv.AddChild(_resultTitle);
 
         _resultSubtitle = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
-        _resultSubtitle.AddThemeFontSizeOverride("font_size", 16);
+        _resultSubtitle.AddThemeFontSizeOverride("font_size", 23);
         _resultSubtitle.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
         rv.AddChild(_resultSubtitle);
 
         var compareRow = new HBoxContainer();
-        compareRow.AddThemeConstantOverride("separation", 18);
+        compareRow.AddThemeConstantOverride("separation", 24);
         rv.AddChild(compareRow);
 
         _resultP0Stats = AddResultPlayerCard(compareRow, ThemePalette.GetPieceColor(PieceType.I));
@@ -844,16 +855,16 @@ public sealed partial class VersusMatchController : Control
             Text = "",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        _resultWaitLabel.AddThemeFontSizeOverride("font_size", 14);
+        _resultWaitLabel.AddThemeFontSizeOverride("font_size", 19);
         _resultWaitLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         rv.AddChild(_resultWaitLabel);
 
         var btnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        btnRow.AddThemeConstantOverride("separation", 16);
+        btnRow.AddThemeConstantOverride("separation", 22);
         rv.AddChild(btnRow);
 
-        _continueBtn = ThemePalette.MakeStyledButton("继续下一局", ThemePalette.GetPieceColor(PieceType.I), 19);
-        _continueBtn.CustomMinimumSize = new Vector2(210f, 48f);
+        _continueBtn = ThemePalette.MakeStyledButton("继续下一局", ThemePalette.GetPieceColor(PieceType.I), 23);
+        _continueBtn.CustomMinimumSize = new Vector2(260f, 60f);
         _continueBtn.Pressed += () =>
         {
             _audio.PlaySfx(SfxKind.UiClick);
@@ -861,8 +872,8 @@ public sealed partial class VersusMatchController : Control
         };
         btnRow.AddChild(_continueBtn);
 
-        _returnLobbyBtn = ThemePalette.MakeStyledButton("返回大厅", ThemePalette.TextMuted, 17);
-        _returnLobbyBtn.CustomMinimumSize = new Vector2(160f, 48f);
+        _returnLobbyBtn = ThemePalette.MakeStyledButton("返回大厅", ThemePalette.TextMuted, 21);
+        _returnLobbyBtn.CustomMinimumSize = new Vector2(200f, 60f);
         _returnLobbyBtn.Pressed += () =>
         {
             _audio.StopBgm();
@@ -875,18 +886,18 @@ public sealed partial class VersusMatchController : Control
     private static Label AddResultPlayerCard(HBoxContainer parent, Color accent)
     {
         var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 1, 8));
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 2, 12));
         parent.AddChild(panel);
 
         var m = new MarginContainer();
-        m.AddThemeConstantOverride("margin_left", 16);
-        m.AddThemeConstantOverride("margin_right", 16);
-        m.AddThemeConstantOverride("margin_top", 12);
-        m.AddThemeConstantOverride("margin_bottom", 12);
+        m.AddThemeConstantOverride("margin_left", 22);
+        m.AddThemeConstantOverride("margin_right", 22);
+        m.AddThemeConstantOverride("margin_top", 18);
+        m.AddThemeConstantOverride("margin_bottom", 18);
         panel.AddChild(m);
 
         var lbl = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        lbl.AddThemeFontSizeOverride("font_size", 16);
+        lbl.AddThemeFontSizeOverride("font_size", 23);
         lbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
         m.AddChild(lbl);
         return lbl;

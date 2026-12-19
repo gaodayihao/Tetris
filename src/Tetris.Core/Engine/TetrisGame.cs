@@ -407,15 +407,13 @@ public sealed class TetrisGame
 
     private void HandleLockResetOnTransform()
     {
-        if (_lockTimer > 0 || IsGrounded())
+        if (!IsGrounded())
         {
-            _lockTimer = 0;
-            _lockResetCount++;
-            if (_lockResetCount >= MaxLockResets && IsGrounded())
-            {
-                LockAndAdvance();
-            }
+            return;
         }
+
+        _lockTimer = 0;
+        _lockResetCount++;
     }
 
     private void LockAndAdvance()
@@ -430,17 +428,9 @@ public sealed class TetrisGame
             TSpinMiniCount++;
         }
 
-        var isLockOut = Board.LockPiece(Active);
+        _ = Board.LockPiece(Active);
         var cleared = Board.ClearFullLines();
         PiecesPlaced++;
-
-        if (cleared == 0 && isLockOut)
-        {
-            LastClear = new ClearResult(0, tSpin, false, -1, false, 0, 0, 0, 0, -1, 0);
-            EndGame(GameEndReason.LockOut);
-            PieceLocked?.Invoke(LastClear);
-            return;
-        }
 
         var isPerfectClear = cleared > 0 && Board.IsCompletelyEmpty();
         if (isPerfectClear)
