@@ -6,7 +6,7 @@ public readonly record struct WelcomeMessage(byte AssignedPlayerId, RejectReason
 
 public readonly record struct ReadyStateMessage(byte PlayerId, bool IsReady);
 
-public readonly record struct MatchStartMessage(uint MatchId, uint SeedPlayer0, uint SeedPlayer1, ushort CountdownMs);
+public readonly record struct MatchStartMessage(uint MatchId, uint SeedPlayer0, uint SeedPlayer1, ushort CountdownMs, ushort ComboTimeoutMs = 2000);
 
 public readonly record struct BoardSnapshotMessage(
     uint Seq,

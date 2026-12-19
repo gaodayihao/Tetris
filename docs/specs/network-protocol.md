@@ -59,7 +59,7 @@
 | `0x01` | `Hello` | Ch0 | `u8 ProtocolVersion(=1)`, `u8 NameLen(<=32)`, `UTF-8 PlayerName` |
 | `0x02` | `Welcome` | Ch0 | `u8 AssignedPlayerId`, `u8 RejectReason(0=OK,1=Full,2=VersionMismatch,3=InMatch)`, `u8 HostNameLen`, `UTF-8 HostName` |
 | `0x03` | `ReadyState` | Ch0 | `u8 PlayerId`, `u8 IsReady(0/1)` |
-| `0x04` | `MatchStart` | Ch0 | `u32 MatchId`, `u32 SeedPlayer0`, `u32 SeedPlayer1`, `u16 CountdownMs(=3000)` |
+| `0x04` | `MatchStart` | Ch0 | `u32 MatchId`, `u32 SeedPlayer0`, `u32 SeedPlayer1`, `u16 CountdownMs(=3000)`, `u16 ComboTimeoutMs(0=无限时, 默认2000)` |
 | `0x05` | `BoardSnapshot` | Ch1 | `u32 Seq`, `u32 Score`, `u16 Lines`, `i16 Combo`, `u8 PendingGarbage`, `u8 Flags`(bit0=B2B, bit1=HasHold), `u8 HoldPiece(0..7)`, `u8 ActivePiece(0..7)`, `u8 ActiveRot(0..3)`, `i8 ActiveX`, `i8 ActiveY`, `u8[110] GridNibbles` |
 | `0x06` | `GarbageAttack` | Ch0 | `u32 MatchId`, `u32 AttackSeq`, `u8 TargetPlayerId`, `u8 Lines(>=1)`, `u8 HoleColumn(0..9)`, `u8 ReasonCode`(0=Normal,1=Tetris,2=TSpin,3=TSpinMini,4=PC) |
 | `0x07` | `PlayerTopOut` | Ch0 | `u32 MatchId`, `u8 PlayerId`, `u32 FinalScore`, `u16 FinalLines`, `u32 ElapsedMs` |

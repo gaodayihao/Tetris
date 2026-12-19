@@ -74,11 +74,17 @@ public sealed class ProtocolCodecTests
         Assert.True(NetProtocolCodec.TryDecodeReadyState(buf[..n], out s, out var dReady));
         Assert.Equal(ready, dReady);
 
-        // 0x04 MatchStart
-        var start = new MatchStartMessage(77u, 111u, 222u, 3000);
+        // 0x04 MatchStart (default 2000ms and unlimited 0ms)
+        var start = new MatchStartMessage(77u, 111u, 222u, 3000, 2000);
         Assert.True(NetProtocolCodec.TryEncodeMatchStart(0, start, buf, out n));
+        Assert.Equal(18, n);
         Assert.True(NetProtocolCodec.TryDecodeMatchStart(buf[..n], out s, out var dStart));
         Assert.Equal(start, dStart);
+
+        var startUnlimited = new MatchStartMessage(78u, 111u, 222u, 3000, 0);
+        Assert.True(NetProtocolCodec.TryEncodeMatchStart(0, startUnlimited, buf, out n));
+        Assert.True(NetProtocolCodec.TryDecodeMatchStart(buf[..n], out s, out var dStartUnlimited));
+        Assert.Equal(startUnlimited, dStartUnlimited);
 
         // 0x05 BoardSnapshot
         var nibbles = new byte[Board.GridNibblesLength];

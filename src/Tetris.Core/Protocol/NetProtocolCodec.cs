@@ -164,7 +164,7 @@ public static class NetProtocolCodec
     public static bool TryEncodeMatchStart(byte senderId, in MatchStartMessage msg, Span<byte> dest, out int written)
     {
         written = 0;
-        const int total = HeaderSize + 14;
+        const int total = HeaderSize + 16;
         if (dest.Length < total)
         {
             return false;
@@ -175,6 +175,7 @@ public static class NetProtocolCodec
         BinaryPrimitives.WriteUInt32LittleEndian(dest[6..], msg.SeedPlayer0);
         BinaryPrimitives.WriteUInt32LittleEndian(dest[10..], msg.SeedPlayer1);
         BinaryPrimitives.WriteUInt16LittleEndian(dest[14..], msg.CountdownMs);
+        BinaryPrimitives.WriteUInt16LittleEndian(dest[16..], msg.ComboTimeoutMs);
         written = total;
         return true;
     }
@@ -182,7 +183,7 @@ public static class NetProtocolCodec
     public static bool TryDecodeMatchStart(ReadOnlySpan<byte> src, out byte senderId, out MatchStartMessage msg)
     {
         msg = default;
-        if (!TryReadExactType(src, MessageType.MatchStart, out senderId) || src.Length != HeaderSize + 14)
+        if (!TryReadExactType(src, MessageType.MatchStart, out senderId) || src.Length != HeaderSize + 16)
         {
             return false;
         }
@@ -191,7 +192,8 @@ public static class NetProtocolCodec
             BinaryPrimitives.ReadUInt32LittleEndian(src[2..]),
             BinaryPrimitives.ReadUInt32LittleEndian(src[6..]),
             BinaryPrimitives.ReadUInt32LittleEndian(src[10..]),
-            BinaryPrimitives.ReadUInt16LittleEndian(src[14..]));
+            BinaryPrimitives.ReadUInt16LittleEndian(src[14..]),
+            BinaryPrimitives.ReadUInt16LittleEndian(src[16..]));
         return true;
     }
 

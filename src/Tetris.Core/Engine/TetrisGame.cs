@@ -12,6 +12,7 @@ public sealed class TetrisGame
     public const int NextPreviewCount = 4;
     public const double LockDelaySeconds = 0.5;
     public const int MaxLockResets = 15;
+    public const double DefaultComboTimeoutSeconds = 2.0;
     public const int SprintTargetLines = 40;
     public const int DangerLevel1Row = 15;
     public const int DangerLevel2Row = 17;
@@ -23,6 +24,7 @@ public sealed class TetrisGame
 
     private double _gravityAccumulator;
     private double _lockTimer;
+    private double _comboTimer;
     private int _lockResetCount;
     private int _minYReached;
     private bool _lastMoveWasRotation;
@@ -34,13 +36,15 @@ public sealed class TetrisGame
         GameMode mode,
         uint pieceSeed,
         uint? garbageSeed = null,
-        IPieceGenerator? customGenerator = null)
+        IPieceGenerator? customGenerator = null,
+        double comboTimeoutSeconds = DefaultComboTimeoutSeconds)
     {
         Mode = mode;
         Board = new Board();
         Garbage = new GarbageQueue();
         _generator = customGenerator ?? new Bag7Randomizer(pieceSeed);
         _garbageRng = new DeterministicRng(garbageSeed ?? (pieceSeed ^ 0xA5A5A5A5u));
+        ComboTimeoutSeconds = (double.IsNaN(comboTimeoutSeconds) || comboTimeoutSeconds <= 0.0) ? 0.0 : comboTimeoutSeconds;
         Level = 1;
         Combo = -1;
 
@@ -60,6 +64,9 @@ public sealed class TetrisGame
     public int LinesCleared { get; private set; }
     public int Level { get; private set; }
     public int Combo { get; private set; }
+    public double ComboTimeoutSeconds { get; }
+    public bool HasComboTimeLimit => ComboTimeoutSeconds > 0.0;
+    public double ComboRemainingSeconds => Combo >= 0 && HasComboTimeLimit ? Math.Max(0.0, ComboTimeoutSeconds - _comboTimer) : 0.0;
     public bool IsBackToBackActive => _b2bActive;
     public int PiecesPlaced { get; private set; }
     public int TSpinCount { get; private set; }
@@ -288,6 +295,16 @@ public sealed class TetrisGame
 
         ElapsedSeconds += deltaSeconds;
 
+        if (HasComboTimeLimit && Combo >= 0)
+        {
+            _comboTimer += deltaSeconds;
+            if (_comboTimer > ComboTimeoutSeconds)
+            {
+                Combo = -1;
+                _comboTimer = 0;
+            }
+        }
+
         var secondsPerRow = GravityTable.GetSecondsPerRow(Mode == GameMode.Sprint40L ? 1 : Level);
         if (softDropHeld)
         {
@@ -435,7 +452,9 @@ public sealed class TetrisGame
         int rawAttack;
         if (cleared > 0)
         {
-            Combo = Combo < 0 ? 0 : Combo + 1;
+            var withinWindow = !HasComboTimeLimit || _comboTimer <= ComboTimeoutSeconds;
+            Combo = (Combo >= 0 && withinWindow) ? Combo + 1 : 0;
+            _comboTimer = 0;
             var qualifiesB2B = ScoreCalculator.IsBackToBackAction(cleared, tSpin);
             applyB2B = qualifiesB2B && _b2bActive;
             rawAttack = AttackCalculator.Calculate(cleared, tSpin, applyB2B, Combo, isPerfectClear);
@@ -444,6 +463,7 @@ public sealed class TetrisGame
         else
         {
             Combo = -1;
+            _comboTimer = 0;
             applyB2B = false;
             rawAttack = 0;
         }

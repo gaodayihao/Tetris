@@ -134,4 +134,68 @@ public sealed class AttackAndGarbageTests
 
         Assert.Equal(18, game.GetEffectiveDangerRow());
     }
+
+    [Fact]
+    public void ComboContinuesWithinTwoSecondWindow()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.I));
+        FillRowExceptCenterI(game.Board, 0);
+        game.HardDrop();
+        Assert.Equal(0, game.Combo);
+
+        game.Tick(1.5);
+        Assert.Equal(0, game.Combo);
+        Assert.True(game.ComboRemainingSeconds > 0.0);
+
+        FillRowExceptCenterI(game.Board, 0);
+        game.HardDrop();
+        Assert.Equal(1, game.Combo);
+    }
+
+    [Fact]
+    public void ComboExpiresAfterTwoSecondTimeout()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.I));
+        FillRowExceptCenterI(game.Board, 0);
+        game.HardDrop();
+        Assert.Equal(0, game.Combo);
+
+        game.Tick(2.1);
+        Assert.Equal(-1, game.Combo);
+        Assert.Equal(0.0, game.ComboRemainingSeconds);
+
+        FillRowExceptCenterI(game.Board, 0);
+        game.HardDrop();
+        Assert.Equal(0, game.Combo);
+    }
+
+    [Fact]
+    public void ComboNeverExpiresWhenTimeoutDisabled()
+    {
+        var game = new TetrisGame(GameMode.Versus, 1u, customGenerator: new FixedPieceGenerator(PieceType.I), comboTimeoutSeconds: 0.0);
+        Assert.False(game.HasComboTimeLimit);
+
+        FillRowExceptCenterI(game.Board, 0);
+        game.HardDrop();
+        Assert.Equal(0, game.Combo);
+
+        game.Tick(10.0);
+        Assert.Equal(0, game.Combo);
+        Assert.Equal(0.0, game.ComboRemainingSeconds);
+
+        FillRowExceptCenterI(game.Board, 0);
+        game.HardDrop();
+        Assert.Equal(1, game.Combo);
+    }
+
+    private static void FillRowExceptCenterI(Board board, int y)
+    {
+        for (var x = 0; x < Board.Width; x++)
+        {
+            if (x < 3 || x > 6)
+            {
+                board.SetCell(x, y, CellKind.Garbage);
+            }
+        }
+    }
 }
