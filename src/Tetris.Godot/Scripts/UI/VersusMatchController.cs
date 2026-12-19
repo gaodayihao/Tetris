@@ -229,7 +229,7 @@ public sealed partial class VersusMatchController : Control
         _game = new TetrisGame(
             GameMode.Versus,
             mySeed,
-            garbageSeed: mySeed ^ 0x5A3C96E1u,
+            garbageSeed: SeedHelper.CreateSeed(),
             comboTimeoutSeconds: comboTimeoutSec);
         _game.PieceLocked += OnPieceLocked;
 

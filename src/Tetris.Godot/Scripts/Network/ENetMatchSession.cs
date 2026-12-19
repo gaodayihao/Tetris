@@ -31,6 +31,7 @@ public sealed partial class ENetMatchSession : Node
     private const ushort DefaultCountdownMs = 3000;
 
     private readonly byte[] _txBuffer = new byte[256];
+    private readonly List<ENetPacketPeer> _pendingConnectPeers = new();
 
     private ENetConnection? _enet;
     private ENetPacketPeer? _remotePeer;
@@ -62,6 +63,7 @@ public sealed partial class ENetMatchSession : Node
     // Configurable room rules (host authoritative)
     public ushort ComboTimeoutMs { get; set; } = 2000;
     public byte TotalRounds { get; set; } = 5;
+    public bool UseSameSeed { get; set; } = true;
 
     // Multi-round series tracking (R16)
     public uint CurrentMatchId { get; private set; }
@@ -114,7 +116,8 @@ public sealed partial class ENetMatchSession : Node
         int port,
         ushort comboTimeoutMs,
         byte totalRounds,
-        out string? error)
+        out string? error,
+        bool useSameSeed = true)
     {
         CloseSession();
         error = null;
@@ -124,6 +127,7 @@ public sealed partial class ENetMatchSession : Node
         GamePort = Math.Clamp(port, 1024, 65535);
         ComboTimeoutMs = comboTimeoutMs;
         TotalRounds = totalRounds is 1 or 5 or 10 or 15 or 20 ? totalRounds : (byte)5;
+        UseSameSeed = useSameSeed;
         RoomId = SeedHelper.CreateSeed();
         _matchIdCounter = 0;
         ResetSeriesCounters();
@@ -148,12 +152,28 @@ public sealed partial class ENetMatchSession : Node
     }
 
     public bool ConnectToHost(string hostIp, int port, string playerName, out string? error)
+        => ConnectToHostCandidates([hostIp], port, playerName, out error);
+
+    public bool ConnectToHostCandidates(IReadOnlyList<string> candidateIps, int port, string playerName, out string? error)
     {
         CloseSession();
         error = null;
 
-        var trimmedIp = hostIp.Trim();
-        if (string.IsNullOrWhiteSpace(trimmedIp))
+        var uniqueIps = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (candidateIps is not null)
+        {
+            for (var i = 0; i < candidateIps.Count; i++)
+            {
+                var ip = candidateIps[i]?.Trim();
+                if (!string.IsNullOrWhiteSpace(ip) && seen.Add(ip))
+                {
+                    uniqueIps.Add(ip);
+                }
+            }
+        }
+
+        if (uniqueIps.Count == 0)
         {
             error = "请输入房主 IP 地址";
             return false;
@@ -164,23 +184,39 @@ public sealed partial class ENetMatchSession : Node
         ResetSeriesCounters();
 
         var enet = new ENetConnection();
-        var err = enet.CreateHost(maxPeers: 4, maxChannels: MaxChannels);
+        var err = enet.CreateHost(maxPeers: Math.Max(4, uniqueIps.Count + 1), maxChannels: MaxChannels);
         if (err != Error.Ok)
         {
             error = $"无法创建 ENet 客户端 ({err})";
             return false;
         }
 
-        var peer = enet.ConnectToHost(trimmedIp, GamePort, MaxChannels);
-        if (peer is null)
+        _pendingConnectPeers.Clear();
+        for (var i = 0; i < uniqueIps.Count; i++)
+        {
+            try
+            {
+                var peer = enet.ConnectToHost(uniqueIps[i], GamePort, MaxChannels);
+                if (peer is not null)
+                {
+                    _pendingConnectPeers.Add(peer);
+                }
+            }
+            catch (Exception ex)
+            {
+                GD.PushWarning($"ENetMatchSession: candidate connect failed ({uniqueIps[i]}:{GamePort}): {ex.Message}");
+            }
+        }
+
+        if (_pendingConnectPeers.Count == 0)
         {
             enet.Destroy();
-            error = $"连接 {trimmedIp}:{GamePort} 失败";
+            error = $"连接 {string.Join(", ", uniqueIps)}:{GamePort} 失败";
             return false;
         }
 
         _enet = enet;
-        _remotePeer = peer;
+        _remotePeer = null;
         IsHost = false;
         Phase = SessionPhase.Connecting;
         LocalReady = false;
@@ -193,6 +229,17 @@ public sealed partial class ENetMatchSession : Node
 
     public void CloseSession()
     {
+        for (var i = 0; i < _pendingConnectPeers.Count; i++)
+        {
+            var p = _pendingConnectPeers[i];
+            if (p != _remotePeer)
+            {
+                try { p.PeerDisconnectNow(); } catch { }
+            }
+        }
+
+        _pendingConnectPeers.Clear();
+
         if (_remotePeer is not null)
         {
             try { _remotePeer.PeerDisconnectNow(); } catch { }
@@ -449,8 +496,29 @@ public sealed partial class ENetMatchSession : Node
         }
         else
         {
-            // Client connected to host; send Hello handshake
+            // Client race: pick the first candidate NIC peer that completes connection, drop all others.
+            if (_remotePeer is not null)
+            {
+                if (peer != _remotePeer)
+                {
+                    try { peer.PeerDisconnectNow(); } catch { }
+                }
+
+                return;
+            }
+
             _remotePeer = peer;
+            for (var i = 0; i < _pendingConnectPeers.Count; i++)
+            {
+                var pending = _pendingConnectPeers[i];
+                if (pending != peer)
+                {
+                    try { pending.PeerDisconnectNow(); } catch { }
+                }
+            }
+
+            _pendingConnectPeers.Clear();
+
             var hello = new HelloMessage(ProtocolConstants.ProtocolVersion, LocalPlayerName);
             if (NetProtocolCodec.TryEncodeHello(LocalPlayerId, hello, _txBuffer, out var len))
             {
@@ -461,6 +529,23 @@ public sealed partial class ENetMatchSession : Node
 
     private void HandlePeerDisconnect(ENetPacketPeer? peer, string reason)
     {
+        if (!IsHost && Phase == SessionPhase.Connecting && _remotePeer is null)
+        {
+            if (peer is not null)
+            {
+                _pendingConnectPeers.Remove(peer);
+            }
+
+            if (_pendingConnectPeers.Count > 0)
+            {
+                return;
+            }
+
+            CloseSession();
+            Disconnected?.Invoke("无法连接到房主任何网卡，请检查网络或手动输入 IP");
+            return;
+        }
+
         if (peer is not null && _remotePeer is not null && peer != _remotePeer)
         {
             return;
@@ -700,10 +785,12 @@ public sealed partial class ENetMatchSession : Node
     private void StartNextRoundFromHost(byte roundNumber)
     {
         _matchIdCounter++;
+        var seed0 = SeedHelper.CreateSeed();
+        var seed1 = UseSameSeed ? seed0 : SeedHelper.CreateSeed();
         var start = new MatchStartMessage(
             _matchIdCounter,
-            SeedHelper.CreateSeed(),
-            SeedHelper.CreateSeed(),
+            seed0,
+            seed1,
             DefaultCountdownMs,
             ComboTimeoutMs,
             roundNumber,

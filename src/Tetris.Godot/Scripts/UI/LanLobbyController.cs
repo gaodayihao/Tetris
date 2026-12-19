@@ -27,6 +27,7 @@ public sealed partial class LanLobbyController : Control
     private LineEdit _roomNameEdit = null!;
     private OptionButton _comboOpt = null!;
     private OptionButton _roundsOpt = null!;
+    private CheckButton _sameSeedToggle = null!;
     private LineEdit _manualIpEdit = null!;
     private LineEdit _manualPortEdit = null!;
     private VBoxContainer _roomListBox = null!;
@@ -116,8 +117,9 @@ public sealed partial class LanLobbyController : Control
         var roomName = string.IsNullOrWhiteSpace(_roomNameEdit.Text) ? $"{nick}的房间" : _roomNameEdit.Text.Trim();
         var comboMs = (ushort)_comboOpt.GetSelectedId();
         var totalRounds = (byte)_roundsOpt.GetSelectedId();
+        var useSameSeed = _sameSeedToggle.ButtonPressed;
 
-        if (!_session.StartHost(nick, roomName, ProtocolConstants.GamePort, comboMs, totalRounds, out var err))
+        if (!_session.StartHost(nick, roomName, ProtocolConstants.GamePort, comboMs, totalRounds, out var err, useSameSeed))
         {
             SetStatus(err ?? "创建房间失败", ThemePalette.DangerRed);
             return;
@@ -129,17 +131,20 @@ public sealed partial class LanLobbyController : Control
         SetStatus("房间已创建，等待对手加入…（可让对手在列表发现或手动输入本机 IP）", ThemePalette.CounterCyan);
     }
 
-    private void JoinRoom(string ip, int port)
+    private void JoinRoomCandidates(IReadOnlyList<string> candidateIps, int port)
     {
         _audio.PlaySfx(SfxKind.UiClick);
         var nick = string.IsNullOrWhiteSpace(_nickEdit.Text) ? "客机" : _nickEdit.Text.Trim();
-        if (!_session.ConnectToHost(ip, port, nick, out var err))
+        if (!_session.ConnectToHostCandidates(candidateIps, port, nick, out var err))
         {
             SetStatus(err ?? "连接失败", ThemePalette.DangerRed);
             return;
         }
 
-        SetStatus($"正在连接 {ip}:{port} …", ThemePalette.AccentGold);
+        var summary = candidateIps.Count > 1
+            ? $"{candidateIps[0]} 等 {candidateIps.Count} 个网卡地址"
+            : candidateIps[0];
+        SetStatus($"正在并行尝试连接 {summary}:{port} …", ThemePalette.AccentGold);
     }
 
     private void OnManualJoinPressed()
@@ -150,7 +155,7 @@ public sealed partial class LanLobbyController : Control
             port = ProtocolConstants.GamePort;
         }
 
-        JoinRoom(ip, port);
+        JoinRoomCandidates([ip], port);
     }
 
     private void OnReadyPressed()
@@ -219,11 +224,12 @@ public sealed partial class LanLobbyController : Control
         _roomView.Visible = true;
 
         var comboText = _session.ComboTimeoutMs == 0 ? "无限时" : $"{_session.ComboTimeoutMs / 1000.0:F1} 秒";
+        var seedText = _session.UseSameSeed ? "同随机种子" : "独立随机种子";
         _roomTitleLabel.Text = _session.IsHost
             ? $"房间：{_session.RoomName}（你是房主）"
             : $"已加入 {_session.RemotePlayerName} 的房间（客机）";
         _roomMetaLabel.Text = _session.IsHost
-            ? $"赛制：{_session.TotalRounds} 局连打  ·  Combo 限时：{comboText}  ·  ENet 端口：{_session.GamePort}"
+            ? $"赛制：{_session.TotalRounds} 局连打  ·  Combo：{comboText}  ·  {seedText}  ·  端口：{_session.GamePort}"
             : $"等待双方准备后由房主同步赛制与开局  ·  端口：{_session.GamePort}";
 
         if (_session.IsHost)
@@ -315,7 +321,9 @@ public sealed partial class LanLobbyController : Control
                 RoomState.Playing => "对战中",
                 _ => "结算中",
             };
-            var detailLbl = new Label { Text = $"房主：{room.Beacon.HostName}  ·  {room.SenderIp}:{room.Beacon.GamePort}  ·  {stateText}" };
+            var primaryIp = room.CandidateIps.Count > 0 ? room.CandidateIps[0] : "未知";
+            var extraNicText = room.CandidateIps.Count > 1 ? $" (+{room.CandidateIps.Count - 1} 备用网卡)" : "";
+            var detailLbl = new Label { Text = $"房主：{room.Beacon.HostName}  ·  {primaryIp}:{room.Beacon.GamePort}{extraNicText}  ·  {stateText}" };
             detailLbl.AddThemeFontSizeOverride("font_size", 12);
             detailLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
             info.AddChild(detailLbl);
@@ -323,10 +331,10 @@ public sealed partial class LanLobbyController : Control
 
             var joinBtn = ThemePalette.MakeStyledButton("加入", ThemePalette.GetPieceColor(PieceType.I), 15);
             joinBtn.CustomMinimumSize = new Vector2(84f, 40f);
-            joinBtn.Disabled = room.Beacon.State != RoomState.Lobby || room.Beacon.PlayerCount >= room.Beacon.MaxPlayers;
-            var targetIp = room.SenderIp;
+            joinBtn.Disabled = room.Beacon.State != RoomState.Lobby || room.Beacon.PlayerCount >= room.Beacon.MaxPlayers || room.CandidateIps.Count == 0;
+            var targetIps = room.CandidateIps;
             var targetPort = room.Beacon.GamePort;
-            joinBtn.Pressed += () => JoinRoom(targetIp, targetPort);
+            joinBtn.Pressed += () => JoinRoomCandidates(targetIps, targetPort);
             row.AddChild(joinBtn);
 
             _roomListBox.AddChild(card);
@@ -449,6 +457,15 @@ public sealed partial class LanLobbyController : Control
         _roundsOpt.AddItem("15 局", 15);
         _roundsOpt.AddItem("20 局", 20);
         hv.AddChild(_roundsOpt);
+
+        _sameSeedToggle = new CheckButton
+        {
+            Text = "双方使用相同随机种子",
+            ButtonPressed = true,
+            FocusMode = FocusModeEnum.None,
+        };
+        _sameSeedToggle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        hv.AddChild(_sameSeedToggle);
 
         hv.AddChild(new Control { SizeFlagsVertical = SizeFlags.ExpandFill });
 

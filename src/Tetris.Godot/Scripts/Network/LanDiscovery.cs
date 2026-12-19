@@ -6,11 +6,16 @@ using Tetris.Core.Protocol;
 
 namespace Tetris.Godot.Network;
 
-public sealed record DiscoveredRoom(string SenderIp, DiscoveryBeacon Beacon, double LastSeenTime);
+public sealed record DiscoveredRoom(
+    uint RoomId,
+    DiscoveryBeacon Beacon,
+    IReadOnlyList<string> CandidateIps,
+    double LastSeenTime);
 
 /// <summary>
 /// Multi-NIC IPv4 UDP LAN auto-discovery matching docs/specs/network-protocol.md §1 (R3).
 /// Broadcasts to all active directed subnet broadcasts + 255.255.255.255 for hotspot & Wi-Fi reliability.
+/// Merges beacons from multiple NICs by RoomId and tracks all live candidate IPs.
 /// Uses non-blocking socket polling inside _Process to avoid background threads touching Godot nodes.
 /// </summary>
 public sealed partial class LanDiscovery : Node
@@ -18,7 +23,20 @@ public sealed partial class LanDiscovery : Node
     public const double BroadcastIntervalSec = 1.0;
     public const double RoomExpireSec = 3.5;
 
-    private readonly Dictionary<(string Ip, uint RoomId), DiscoveredRoom> _rooms = new();
+    private sealed class RoomEntry
+    {
+        public DiscoveryBeacon Beacon;
+        public readonly Dictionary<string, double> IpLastSeen = new();
+        public double LastSeenTime;
+
+        public DiscoveredRoom ToSnapshot()
+        {
+            var ips = SortCandidateIps(IpLastSeen.Keys);
+            return new DiscoveredRoom(Beacon.RoomId, Beacon, ips, LastSeenTime);
+        }
+    }
+
+    private readonly Dictionary<uint, RoomEntry> _rooms = new();
     private readonly byte[] _recvBuffer = new byte[512];
     private readonly byte[] _sendBuffer = new byte[ProtocolConstants.MaxBeaconBytes];
 
@@ -28,8 +46,22 @@ public sealed partial class LanDiscovery : Node
     private double _broadcastTimer;
     private double _elapsedTime;
 
-    public IReadOnlyCollection<DiscoveredRoom> Rooms => _rooms.Values;
+    public IReadOnlyList<DiscoveredRoom> Rooms => GetRoomsSnapshot();
     public event Action? RoomsChanged;
+
+    private List<DiscoveredRoom> GetRoomsSnapshot()
+    {
+        var list = new List<DiscoveredRoom>(_rooms.Count);
+        foreach (var entry in _rooms.Values)
+        {
+            if (entry.IpLastSeen.Count > 0)
+            {
+                list.Add(entry.ToSnapshot());
+            }
+        }
+
+        return list;
+    }
 
     public override void _ExitTree()
     {
@@ -294,18 +326,33 @@ public sealed partial class LanDiscovery : Node
                 }
 
                 var senderIp = ipEp.Address.ToString();
-                var key = (senderIp, beacon.RoomId);
-                if (!_rooms.TryGetValue(key, out var existing)
-                    || existing.Beacon.PlayerCount != beacon.PlayerCount
-                    || existing.Beacon.State != beacon.State
-                    || existing.Beacon.RoomName != beacon.RoomName
-                    || existing.Beacon.HostName != beacon.HostName
-                    || existing.Beacon.GamePort != beacon.GamePort)
+                if (!_rooms.TryGetValue(beacon.RoomId, out var entry))
                 {
+                    entry = new RoomEntry { Beacon = beacon, LastSeenTime = _elapsedTime };
+                    entry.IpLastSeen[senderIp] = _elapsedTime;
+                    _rooms[beacon.RoomId] = entry;
                     changed = true;
                 }
+                else
+                {
+                    if (entry.Beacon.PlayerCount != beacon.PlayerCount
+                        || entry.Beacon.State != beacon.State
+                        || entry.Beacon.RoomName != beacon.RoomName
+                        || entry.Beacon.HostName != beacon.HostName
+                        || entry.Beacon.GamePort != beacon.GamePort)
+                    {
+                        changed = true;
+                    }
 
-                _rooms[key] = new DiscoveredRoom(senderIp, beacon, _elapsedTime);
+                    if (!entry.IpLastSeen.ContainsKey(senderIp))
+                    {
+                        changed = true;
+                    }
+
+                    entry.Beacon = beacon;
+                    entry.IpLastSeen[senderIp] = _elapsedTime;
+                    entry.LastSeenTime = _elapsedTime;
+                }
             }
             catch (SocketException)
             {
@@ -318,26 +365,88 @@ public sealed partial class LanDiscovery : Node
 
     private bool ExpireStaleRooms()
     {
-        List<(string, uint)>? expired = null;
+        var changed = false;
+        List<uint>? expiredRooms = null;
+
         foreach (var kv in _rooms)
         {
-            if (_elapsedTime - kv.Value.LastSeenTime > RoomExpireSec)
+            var entry = kv.Value;
+            List<string>? expiredIps = null;
+            foreach (var ipKv in entry.IpLastSeen)
             {
-                expired ??= new List<(string, uint)>();
-                expired.Add(kv.Key);
+                if (_elapsedTime - ipKv.Value > RoomExpireSec)
+                {
+                    expiredIps ??= new List<string>();
+                    expiredIps.Add(ipKv.Key);
+                }
+            }
+
+            if (expiredIps is not null)
+            {
+                for (var i = 0; i < expiredIps.Count; i++)
+                {
+                    entry.IpLastSeen.Remove(expiredIps[i]);
+                }
+
+                changed = true;
+            }
+
+            if (entry.IpLastSeen.Count == 0)
+            {
+                expiredRooms ??= new List<uint>();
+                expiredRooms.Add(kv.Key);
             }
         }
 
-        if (expired is null)
+        if (expiredRooms is not null)
+        {
+            for (var i = 0; i < expiredRooms.Count; i++)
+            {
+                _rooms.Remove(expiredRooms[i]);
+            }
+
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private static List<string> SortCandidateIps(IEnumerable<string> ips)
+    {
+        var list = new List<string>(ips);
+        list.Sort((a, b) =>
+        {
+            var pa = GetIpPriority(a);
+            var pb = GetIpPriority(b);
+            var cmp = pa.CompareTo(pb);
+            return cmp != 0 ? cmp : string.CompareOrdinal(a, b);
+        });
+        return list;
+    }
+
+    private static int GetIpPriority(string ip)
+    {
+        if (ip.StartsWith("192.168.", StringComparison.Ordinal)) return 0;
+        if (ip.StartsWith("10.", StringComparison.Ordinal)) return 1;
+        if (IsPrivate172(ip)) return 2;
+        if (ip.StartsWith("169.254.", StringComparison.Ordinal)) return 9;
+        if (ip == "127.0.0.1") return 8;
+        return 4;
+    }
+
+    private static bool IsPrivate172(string ip)
+    {
+        if (!ip.StartsWith("172.", StringComparison.Ordinal))
         {
             return false;
         }
 
-        for (var i = 0; i < expired.Count; i++)
+        var nextDot = ip.IndexOf('.', 4);
+        if (nextDot <= 4)
         {
-            _rooms.Remove(expired[i]);
+            return false;
         }
 
-        return true;
+        return int.TryParse(ip.AsSpan(4, nextDot - 4), out var second) && second >= 16 && second <= 31;
     }
 }

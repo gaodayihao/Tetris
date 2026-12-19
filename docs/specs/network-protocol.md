@@ -15,6 +15,7 @@
   3. 额外向 `255.255.255.255:47888` 发送一份兜底信标（目标地址去重）。
   4. 单个网卡发送异常（如 `SocketException`）仅跳过该网卡并记录日志，不中断其余网卡广播。
 - **客机监听**：绑定 `0.0.0.0:47888`（开启 `ReuseAddress`；若端口被占用则给出明确错误提示）。记录每个房间的 `senderIp`（取自 UDP `ReceiveFrom` 源地址，而非信标内自报 IP，避免多网卡/NAT 地址失真）。
+- **多网卡合并与择优连接**：同一房主在多网卡环境下会从多个源 IP 发出相同 `RoomId` 的信标；客机必须按 `RoomId` 合并显示为单个房间条目，并保留全部未过期的候选源 IP（各 IP 独立按 `3500ms` 过期清理）。玩家点击加入时并行尝试所有候选 IP，首个连通的 ENet 连接生效并立即断开其余候选连接。
 - **过期清理**：若某房间超过 `3500ms` 未收到新信标，则从房间列表移除。
 - **手动输入 IP 兜底**：局域网大厅 UI 必须同时提供「输入房主 IP + 端口（默认 `47889`）直接加入」入口，应对路由器禁用广播或热点隔离场景。
 
@@ -59,7 +60,7 @@
 | `0x01` | `Hello` | Ch0 | `u8 ProtocolVersion(=1)`, `u8 NameLen(<=32)`, `UTF-8 PlayerName` |
 | `0x02` | `Welcome` | Ch0 | `u8 AssignedPlayerId`, `u8 RejectReason(0=OK,1=Full,2=VersionMismatch,3=InMatch)`, `u8 HostNameLen`, `UTF-8 HostName` |
 | `0x03` | `ReadyState` | Ch0 | `u8 PlayerId`, `u8 IsReady(0/1)` |
-| `0x04` | `MatchStart` | Ch0 | `u32 MatchId`, `u32 SeedPlayer0`, `u32 SeedPlayer1`, `u16 CountdownMs(=3000)`, `u16 ComboTimeoutMs(0=无限时, 默认2000)`, `u8 CurrentRound(1..N)`, `u8 TotalRounds(1/5/10/15/20, 默认5)` |
+| `0x04` | `MatchStart` | Ch0 | `u32 MatchId`, `u32 SeedPlayer0`, `u32 SeedPlayer1`（房主可配同种子，默认 `SeedPlayer1 == SeedPlayer0`）, `u16 CountdownMs(=3000)`, `u16 ComboTimeoutMs(0=无限时, 默认2000)`, `u8 CurrentRound(1..N)`, `u8 TotalRounds(1/5/10/15/20, 默认5)` |
 | `0x05` | `BoardSnapshot` | Ch1 | `u32 Seq`, `u32 Score`, `u16 Lines`, `i16 Combo`, `u8 PendingGarbage`, `u8 Flags`(bit0=B2B, bit1=HasHold), `u8 HoldPiece(0..7)`, `u8 ActivePiece(0..7)`, `u8 ActiveRot(0..3)`, `i8 ActiveX`, `i8 ActiveY`, `u8[110] GridNibbles` |
 | `0x06` | `GarbageAttack` | Ch0 | `u32 MatchId`, `u32 AttackSeq`, `u8 TargetPlayerId`, `u8 Lines(>=1)`, `u8 HoleColumn(0..9)`, `u8 ReasonCode`(0=Normal,1=Tetris,2=TSpin,3=TSpinMini,4=PC) |
 | `0x07` | `PlayerTopOut` | Ch0 | `u32 MatchId`, `u8 PlayerId`, `u32 FinalScore`, `u16 FinalLines`, `u32 ElapsedMs` |
