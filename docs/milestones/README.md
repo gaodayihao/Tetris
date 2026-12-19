@@ -1,6 +1,6 @@
 # 一期里程碑与验收计划（M1–M6）
 
-需求基线见 [DESIGN.md](../DESIGN.md)（`R1`–`R15`），网络协议见 [network-protocol.md](../specs/network-protocol.md)，工程与 AOT 配方见 [development.md](../development.md)。本表为里程碑状态唯一权威。
+需求基线见 [DESIGN.md](../DESIGN.md)（`R1`–`R16`），网络协议见 [network-protocol.md](../specs/network-protocol.md)，工程与 AOT 配方见 [development.md](../development.md)。本表为里程碑状态唯一权威。
 
 ## 总览
 
@@ -10,8 +10,8 @@
 | M2 | 纯 C# 核心引擎 + 单元测试 | R1(核心), R4, R7, R8, R10, R11(计算), R13 | 已完成 | 规则、SRS/180° 踢墙、T-Spin/Mini、Hold、Ghost、垃圾行抵消与顶起上限全部有通过的单测 |
 | M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12, R15(单人) | 已完成 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条、主棋盘濒危红色外发光双级闪烁与 `ChiptuneBgm` 齐备 |
 | M4 | 多端输入系统（键盘/手柄/虚拟按键） | R5, R6 | 待开始 | DAS/ARR/SDF 可调；左右 4+4 多点触控可用；手柄连接自动隐藏虚拟按键并居中放大棋盘 |
-| M5 | 局域网 UDP 自动发现与 1v1 ENet 对战 | R2, R3, R11, R12, R13, R14, R15(联机) | 待开始 | 热点直连与同 Wi-Fi 自动发现房间 + 手动 IP 兜底；1v1 实时小窗、攻防弹道/抵消爆闪/受击红晕、对手濒危红边、顶起与结算/重开跑通 |
-| M6 | Android NativeAOT Release 发布与真机验收 | R1–R15 全量 | 待开始 | Android `linux-bionic-arm64` Release APK（`E:\learn\keys` 签名）通过真机/热点联机验收；Windows 以开发测试为主 |
+| M5 | 局域网 UDP 自动发现与 1v1 ENet 对战 | R2, R3, R11, R12, R13, R14, R15(联机), R16 | 待开始 | 热点直连与同 Wi-Fi 自动发现房间 + 手动 IP 兜底；多局连打赛制（默认 5 局，可配 1/5/10/15/20）；1v1 实时小窗、攻防弹道/抵消爆闪/受击红晕、对手濒危红边、顶起与小局/总结算跑通 |
+| M6 | Android NativeAOT Release 发布与真机验收 | R1–R16 全量 | 待开始 | Android `linux-bionic-arm64` Release APK（`E:\learn\keys` 签名）通过真机/热点联机验收；Windows 以开发测试为主 |
 
 ---
 
@@ -79,21 +79,22 @@
 - **目标**：实现热点直连与同 Wi-Fi 下自动发现开房对战。
 - **交付物**：
   - `LanDiscovery`：多网卡 IPv4 定向广播（`ip | ~mask`）+ `255.255.255.255` 兜底（端口 `47888`），`senderIp` 取自包源地址，3.5s 过期清理。
-  - `LanLobby` 场景：创建房间（含可配置 Combo 限时选项：默认 `2.0s` / 可关闭限时）、自动刷新房间列表、手动输入 IP + 端口直连兜底、双方 Ready 状态。
+  - `LanLobby` 场景：创建房间（含可配置 Combo 限时选项：默认 `2.0s` / 可关闭限时；以及总盘数选项：`1 / 5 / 10 / 15 / 20`，默认 `5` 局 `R16`）、自动刷新房间列表、手动输入 IP + 端口直连兜底、双方 Ready 状态。
   - `ENetMatchSession`：Channel 0 可靠消息（握手、开局倒计时、垃圾行攻击、Top-Out、结算、Rematch、心跳超时）与 Channel 1 快照同步（`BoardSnapshot` 约 15–20 Hz）。
-  - `VersusMatch` 场景：主棋盘 + 对手缩略棋盘（含当前方块、Hold、分数、行数、连击、对手垃圾预警与对手濒危红边 `R15`）+ 攻防能量弹道/抵消爆闪/受击红晕微震（`R14`）+ KO 结算/一键再来一局。
+  - `VersusMatch` 场景：主棋盘 + 对手缩略棋盘（含当前方块、Hold、分数、行数、连击、当前局数/比分、对手垃圾预警与对手濒危红边 `R15`）+ 攻防能量弹道/抵消爆闪/受击红晕微震（`R14`）+ 每小局双人结算等待双方点击继续（`R16`）+ 打满总盘数后总结算/再来一轮。
 - **验收标准**：
   - 同机双开（或两台 PC）在同一 Wi-Fi 下可自动发现并完成多局 1v1 对战（包含消行攻击、抵消、顶起与 Top-Out 结算、Rematch）。
   - 热点环境（手机 A 开热点，设备 B 连接热点）实测自动发现房间并完成对战；手动 IP 直连可用。
   - 1v1 对战中能清晰看出发出攻击（能量弹道飞向对手）、抵消（预警条青白爆闪）、被攻击/顶起（预警条红闪 + 红晕微震）与双方濒危红光预警（含叠加待顶起垃圾行）。
+  - 多局连打（`R16`）：默认 5 局及可配 `1 / 5 / 10 / 15 / 20` 局，每局结束后展示双人结算并等双方都点击继续才开下一局，打满后展示总结算（胜场/累计分/累计消行）。
   - 一方强退或断网 5s 内另一方正确收到断线提示并可返回大厅，不卡死。
 
 ## M6：Android NativeAOT Release 发布与真机验收
 
-- **目标**：产出使用仓外 `E:\learn\keys\` 签名的 Android `linux-bionic-arm64` Release APK，完成 `R1`–`R15` 全需求端到端真机验收（一期 Windows 以开发测试为主，导出为可选项）。
+- **目标**：产出使用仓外 `E:\learn\keys\` 签名的 Android `linux-bionic-arm64` Release APK，完成 `R1`–`R16` 全需求端到端真机验收（一期 Windows 以开发测试为主，导出为可选项）。
 - **交付物**：
   - `build/android/` Android NativeAOT Release APK（`arm64-v8a`，已签名）。
 - **验收标准**：
   - Android APK `lib/arm64-v8a/` 含原生 `.so` 且不含 `Tetris.Godot.dll` / `Tetris.Core.dll` 托管程序集与 `addons/godot_ai/`。
   - Android 真机 `adb logcat` 无 `libc.so abort` 或未捕获异常（`libmonosgen-2.0.so` 探测告警除外）。
-  - 真机逐项通过 `R1`–`R15` 检查清单（含蓝牙手柄接入隐藏虚拟按键、双机热点联机对战、攻防特效、濒危红光闪烁与垃圾行机制）。
+  - 真机逐项通过 `R1`–`R16` 检查清单（含蓝牙手柄接入隐藏虚拟按键、双机热点联机对战、多局连打与小局/总结算、攻防特效、濒危红光闪烁与垃圾行机制）。

@@ -164,8 +164,8 @@ public static class NetProtocolCodec
     public static bool TryEncodeMatchStart(byte senderId, in MatchStartMessage msg, Span<byte> dest, out int written)
     {
         written = 0;
-        const int total = HeaderSize + 16;
-        if (dest.Length < total)
+        const int total = HeaderSize + 18;
+        if (dest.Length < total || msg.CurrentRound == 0 || msg.TotalRounds == 0 || msg.CurrentRound > msg.TotalRounds)
         {
             return false;
         }
@@ -176,6 +176,8 @@ public static class NetProtocolCodec
         BinaryPrimitives.WriteUInt32LittleEndian(dest[10..], msg.SeedPlayer1);
         BinaryPrimitives.WriteUInt16LittleEndian(dest[14..], msg.CountdownMs);
         BinaryPrimitives.WriteUInt16LittleEndian(dest[16..], msg.ComboTimeoutMs);
+        dest[18] = msg.CurrentRound;
+        dest[19] = msg.TotalRounds;
         written = total;
         return true;
     }
@@ -183,7 +185,14 @@ public static class NetProtocolCodec
     public static bool TryDecodeMatchStart(ReadOnlySpan<byte> src, out byte senderId, out MatchStartMessage msg)
     {
         msg = default;
-        if (!TryReadExactType(src, MessageType.MatchStart, out senderId) || src.Length != HeaderSize + 16)
+        if (!TryReadExactType(src, MessageType.MatchStart, out senderId) || src.Length != HeaderSize + 18)
+        {
+            return false;
+        }
+
+        var currentRound = src[18];
+        var totalRounds = src[19];
+        if (currentRound == 0 || totalRounds == 0 || currentRound > totalRounds)
         {
             return false;
         }
@@ -193,7 +202,9 @@ public static class NetProtocolCodec
             BinaryPrimitives.ReadUInt32LittleEndian(src[6..]),
             BinaryPrimitives.ReadUInt32LittleEndian(src[10..]),
             BinaryPrimitives.ReadUInt16LittleEndian(src[14..]),
-            BinaryPrimitives.ReadUInt16LittleEndian(src[16..]));
+            BinaryPrimitives.ReadUInt16LittleEndian(src[16..]),
+            currentRound,
+            totalRounds);
         return true;
     }
 
@@ -336,7 +347,7 @@ public static class NetProtocolCodec
     public static bool TryEncodeMatchResult(byte senderId, in MatchResultMessage msg, Span<byte> dest, out int written)
     {
         written = 0;
-        const int total = HeaderSize + 18;
+        const int total = HeaderSize + 23;
         if (dest.Length < total)
         {
             return false;
@@ -350,6 +361,11 @@ public static class NetProtocolCodec
         BinaryPrimitives.WriteUInt32LittleEndian(dest[12..], msg.Score1);
         BinaryPrimitives.WriteUInt16LittleEndian(dest[16..], msg.Lines0);
         BinaryPrimitives.WriteUInt16LittleEndian(dest[18..], msg.Lines1);
+        dest[20] = msg.CurrentRound;
+        dest[21] = msg.TotalRounds;
+        dest[22] = msg.Wins0;
+        dest[23] = msg.Wins1;
+        dest[24] = msg.IsSeriesFinal ? (byte)1 : (byte)0;
         written = total;
         return true;
     }
@@ -357,7 +373,7 @@ public static class NetProtocolCodec
     public static bool TryDecodeMatchResult(ReadOnlySpan<byte> src, out byte senderId, out MatchResultMessage msg)
     {
         msg = default;
-        if (!TryReadExactType(src, MessageType.MatchResult, out senderId) || src.Length != HeaderSize + 18)
+        if (!TryReadExactType(src, MessageType.MatchResult, out senderId) || src.Length != HeaderSize + 23)
         {
             return false;
         }
@@ -375,7 +391,12 @@ public static class NetProtocolCodec
             BinaryPrimitives.ReadUInt32LittleEndian(src[8..]),
             BinaryPrimitives.ReadUInt32LittleEndian(src[12..]),
             BinaryPrimitives.ReadUInt16LittleEndian(src[16..]),
-            BinaryPrimitives.ReadUInt16LittleEndian(src[18..]));
+            BinaryPrimitives.ReadUInt16LittleEndian(src[18..]),
+            src[20],
+            src[21],
+            src[22],
+            src[23],
+            src[24] != 0);
         return true;
     }
 

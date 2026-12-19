@@ -1,8 +1,8 @@
 # 一期设计基线（DESIGN）
 
-本文是一期项目的需求与设计唯一基线。任何工程师或 Agent 接手时，必须以本文的 `R1`–`R15` 需求编号、规则数值、攻击表、输入映射与界面约束为准；网络包字节布局与房间状态机见 [network-protocol.md](specs/network-protocol.md)，AOT 工具链与验证分层见 [development.md](development.md)，排期与验收判据见 [milestones/README.md](milestones/README.md)。
+本文是一期项目的需求与设计唯一基线。任何工程师或 Agent 接手时，必须以本文的 `R1`–`R16` 需求编号、规则数值、攻击表、输入映射与界面约束为准；网络包字节布局与房间状态机见 [network-protocol.md](specs/network-protocol.md)，AOT 工具链与验证分层见 [development.md](development.md)，排期与验收判据见 [milestones/README.md](milestones/README.md)。
 
-## 1. 一期需求追踪矩阵（R1–R15）
+## 1. 一期需求追踪矩阵（R1–R16）
 
 | 编号 | 需求描述 | 归属模块 | 设计章节 | 里程碑 |
 |---|---|---|---|---|
@@ -21,6 +21,7 @@
 | R13 | 垃圾行在下一个方块周期生成（落块未消行时顶起，单次最多 8 行） | `Tetris.Core` | [§4.3](#43-垃圾行顶起规则r13) | M2, M5 |
 | R14 | 攻击对手、抵消与被对手攻击时提供清晰视觉特效（能量弹道、抵消爆闪、受击红晕与震动） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M5 |
 | R15 | 快要失败时，棋盘四周以红色外发光闪烁提示（按有效危险高度双级闪烁，1v1 对手小窗同步红边预警） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M3, M5 |
+| R16 | 1v1 多局连打赛制：默认连打 5 局（开房可配置 `1 / 5 / 10 / 15 / 20` 局）；每局结束出双人结算并等双方都点击继续后开始下一局；打完总盘数出总结算 | `Tetris.Core.Protocol` / `Tetris.Godot.Network` / `UI` | [network-protocol.md §3](specs/network-protocol.md#3-房间状态机与异常处理) | M5 |
 
 ### 一期非目标（Non-Goals）
 

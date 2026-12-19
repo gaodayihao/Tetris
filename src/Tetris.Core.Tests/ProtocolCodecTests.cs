@@ -74,14 +74,14 @@ public sealed class ProtocolCodecTests
         Assert.True(NetProtocolCodec.TryDecodeReadyState(buf[..n], out s, out var dReady));
         Assert.Equal(ready, dReady);
 
-        // 0x04 MatchStart (default 2000ms and unlimited 0ms)
-        var start = new MatchStartMessage(77u, 111u, 222u, 3000, 2000);
+        // 0x04 MatchStart (default 2000ms/5 rounds and unlimited 0ms/20 rounds)
+        var start = new MatchStartMessage(77u, 111u, 222u, 3000, 2000, 2, 5);
         Assert.True(NetProtocolCodec.TryEncodeMatchStart(0, start, buf, out n));
-        Assert.Equal(18, n);
+        Assert.Equal(20, n);
         Assert.True(NetProtocolCodec.TryDecodeMatchStart(buf[..n], out s, out var dStart));
         Assert.Equal(start, dStart);
 
-        var startUnlimited = new MatchStartMessage(78u, 111u, 222u, 3000, 0);
+        var startUnlimited = new MatchStartMessage(78u, 111u, 222u, 3000, 0, 1, 20);
         Assert.True(NetProtocolCodec.TryEncodeMatchStart(0, startUnlimited, buf, out n));
         Assert.True(NetProtocolCodec.TryDecodeMatchStart(buf[..n], out s, out var dStartUnlimited));
         Assert.Equal(startUnlimited, dStartUnlimited);
@@ -121,11 +121,17 @@ public sealed class ProtocolCodecTests
         Assert.True(NetProtocolCodec.TryDecodePlayerTopOut(buf[..n], out s, out var dTopOut));
         Assert.Equal(topOut, dTopOut);
 
-        // 0x08 MatchResult
-        var result = new MatchResultMessage(77u, 0, MatchResultReason.TopOut, 9999u, 5000u, 32, 18);
+        // 0x08 MatchResult (inter-round and series final)
+        var result = new MatchResultMessage(77u, 0, MatchResultReason.TopOut, 9999u, 5000u, 32, 18, 2, 5, 2, 0, false);
         Assert.True(NetProtocolCodec.TryEncodeMatchResult(0, result, buf, out n));
+        Assert.Equal(25, n);
         Assert.True(NetProtocolCodec.TryDecodeMatchResult(buf[..n], out s, out var dResult));
         Assert.Equal(result, dResult);
+
+        var finalResult = result with { CurrentRound = 5, TotalRounds = 5, Wins0 = 3, Wins1 = 2, IsSeriesFinal = true };
+        Assert.True(NetProtocolCodec.TryEncodeMatchResult(0, finalResult, buf, out n));
+        Assert.True(NetProtocolCodec.TryDecodeMatchResult(buf[..n], out s, out var dFinalResult));
+        Assert.Equal(finalResult, dFinalResult);
 
         // 0x09 RematchRequest
         var rematch = new RematchRequestMessage(77u, 1, true);
@@ -155,5 +161,16 @@ public sealed class ProtocolCodecTests
 
         var badHole = new GarbageAttackMessage(1u, 1u, 1, 2, 10, AttackReasonCode.Normal);
         Assert.False(NetProtocolCodec.TryEncodeGarbageAttack(0, badHole, buf, out _));
+    }
+
+    [Fact]
+    public void RejectsInvalidMatchStartRounds()
+    {
+        Span<byte> buf = stackalloc byte[64];
+        var zeroRound = new MatchStartMessage(1u, 1u, 2u, 3000, 2000, 0, 5);
+        Assert.False(NetProtocolCodec.TryEncodeMatchStart(0, zeroRound, buf, out _));
+
+        var roundExceedsTotal = new MatchStartMessage(1u, 1u, 2u, 3000, 2000, 6, 5);
+        Assert.False(NetProtocolCodec.TryEncodeMatchStart(0, roundExceedsTotal, buf, out _));
     }
 }

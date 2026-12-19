@@ -6,7 +6,14 @@ public readonly record struct WelcomeMessage(byte AssignedPlayerId, RejectReason
 
 public readonly record struct ReadyStateMessage(byte PlayerId, bool IsReady);
 
-public readonly record struct MatchStartMessage(uint MatchId, uint SeedPlayer0, uint SeedPlayer1, ushort CountdownMs, ushort ComboTimeoutMs = 2000);
+public readonly record struct MatchStartMessage(
+    uint MatchId,
+    uint SeedPlayer0,
+    uint SeedPlayer1,
+    ushort CountdownMs,
+    ushort ComboTimeoutMs = 2000,
+    byte CurrentRound = 1,
+    byte TotalRounds = 5);
 
 public readonly record struct BoardSnapshotMessage(
     uint Seq,
@@ -48,7 +55,12 @@ public readonly record struct MatchResultMessage(
     uint Score0,
     uint Score1,
     ushort Lines0,
-    ushort Lines1)
+    ushort Lines1,
+    byte CurrentRound = 1,
+    byte TotalRounds = 5,
+    byte Wins0 = 0,
+    byte Wins1 = 0,
+    bool IsSeriesFinal = false)
 {
     public const byte DrawWinnerId = 255;
 }

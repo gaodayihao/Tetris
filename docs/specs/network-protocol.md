@@ -59,12 +59,12 @@
 | `0x01` | `Hello` | Ch0 | `u8 ProtocolVersion(=1)`, `u8 NameLen(<=32)`, `UTF-8 PlayerName` |
 | `0x02` | `Welcome` | Ch0 | `u8 AssignedPlayerId`, `u8 RejectReason(0=OK,1=Full,2=VersionMismatch,3=InMatch)`, `u8 HostNameLen`, `UTF-8 HostName` |
 | `0x03` | `ReadyState` | Ch0 | `u8 PlayerId`, `u8 IsReady(0/1)` |
-| `0x04` | `MatchStart` | Ch0 | `u32 MatchId`, `u32 SeedPlayer0`, `u32 SeedPlayer1`, `u16 CountdownMs(=3000)`, `u16 ComboTimeoutMs(0=无限时, 默认2000)` |
+| `0x04` | `MatchStart` | Ch0 | `u32 MatchId`, `u32 SeedPlayer0`, `u32 SeedPlayer1`, `u16 CountdownMs(=3000)`, `u16 ComboTimeoutMs(0=无限时, 默认2000)`, `u8 CurrentRound(1..N)`, `u8 TotalRounds(1/5/10/15/20, 默认5)` |
 | `0x05` | `BoardSnapshot` | Ch1 | `u32 Seq`, `u32 Score`, `u16 Lines`, `i16 Combo`, `u8 PendingGarbage`, `u8 Flags`(bit0=B2B, bit1=HasHold), `u8 HoldPiece(0..7)`, `u8 ActivePiece(0..7)`, `u8 ActiveRot(0..3)`, `i8 ActiveX`, `i8 ActiveY`, `u8[110] GridNibbles` |
 | `0x06` | `GarbageAttack` | Ch0 | `u32 MatchId`, `u32 AttackSeq`, `u8 TargetPlayerId`, `u8 Lines(>=1)`, `u8 HoleColumn(0..9)`, `u8 ReasonCode`(0=Normal,1=Tetris,2=TSpin,3=TSpinMini,4=PC) |
 | `0x07` | `PlayerTopOut` | Ch0 | `u32 MatchId`, `u8 PlayerId`, `u32 FinalScore`, `u16 FinalLines`, `u32 ElapsedMs` |
-| `0x08` | `MatchResult` | Ch0 | `u32 MatchId`, `u8 WinnerPlayerId(255=Draw)`, `u8 Reason(0=TopOut,1=Disconnect)`, `u32 Score0`, `u32 Score1`, `u16 Lines0`, `u16 Lines1` |
-| `0x09` | `RematchRequest` | Ch0 | `u32 MatchId`, `u8 PlayerId`, `u8 WantRematch(0/1)` |
+| `0x08` | `MatchResult` | Ch0 | `u32 MatchId`, `u8 WinnerPlayerId(255=Draw)`, `u8 Reason(0=TopOut,1=Disconnect)`, `u32 Score0`, `u32 Score1`, `u16 Lines0`, `u16 Lines1`, `u8 CurrentRound`, `u8 TotalRounds`, `u8 Wins0`, `u8 Wins1`, `u8 IsSeriesFinal(0=小局结算, 1=总结算)` |
+| `0x09` | `RematchRequest` | Ch0 | `u32 MatchId`, `u8 PlayerId`, `u8 WantRematch(0/1)`（小局结算用作「继续下一局」，总结算用作「再来一轮」） |
 | `0x0A` | `Ping` | Ch0 | `u32 TimestampMs` |
 | `0x0B` | `Pong` | Ch0 | `u32 EchoTimestampMs` |
 
@@ -80,11 +80,19 @@
 ```text
 Lobby --(双方 Ready)--> Countdown (3000ms) --(倒计时结束)--> Playing
   ^                                                            |
-  |                                                  (任一方 TopOut 或断线)
-  |                                                            v
-  +----(任一方取消/超时返回大厅)---------------------------- Result
-  +----(双方 RematchRequest=1)-----> Countdown (3000ms)
+  |                                      (任一方 TopOut)        | (断线)
+  |                                            v               v
+  |                                       RoundResult     SeriesResult
+  |                                     (IsSeriesFinal=0) (IsSeriesFinal=1)
+  |                                        |        |          |
+  |                          (未打满且双方继续)  (已打满)      |
+  |                                        v        v          |
+  |                                   Countdown  SeriesResult  |
+  +--------------(任一方取消/返回大厅)--------------------------+
+  +--------------(双方点击再来一轮)-----> Countdown (重置第 1 局)
 ```
+
+- **多局连打赛制（R16）**：开房默认 `TotalRounds = 5`（房主可在 `1 / 5 / 10 / 15 / 20` 中选择）。每小局结束广播 `MatchResult(IsSeriesFinal = 0)`（携带当前局数、总盘数与双方胜场 `Wins0` / `Wins1`），显示两位玩家本局结算并等待**双方均发送 `RematchRequest(WantRematch=1)`（「继续」）**后进入下一小局 `Countdown`；当 `CurrentRound == TotalRounds` 时直接广播 `IsSeriesFinal = 1` 展示总结算（总胜场、累计分数、累计消行），此时点击「再来一轮」重置为第 1 局。
 
 - **房主权威结算**：客机触发 Top-Out 时向房主发 `PlayerTopOut`，由房主判定并广播 `MatchResult`（若极短时间窗口内双方同时 Top-Out，可判定 `WinnerPlayerId = 255` 平局或按先到达序结算）。
 - **攻击转发与路由**：
