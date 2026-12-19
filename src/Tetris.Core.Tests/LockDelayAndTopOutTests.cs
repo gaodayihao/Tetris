@@ -1,0 +1,108 @@
+using Tetris.Core.Engine;
+using Tetris.Core.Model;
+using Xunit;
+
+namespace Tetris.Core.Tests;
+
+public sealed class LockDelayAndTopOutTests
+{
+    [Fact]
+    public void PieceLocksAfterHalfSecondGrounded()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
+        while (game.Active.Y > 0)
+        {
+            game.TrySoftDropStep();
+        }
+
+        Assert.True(game.IsGrounded());
+        game.Tick(0.4);
+        Assert.Equal(0, game.PiecesPlaced);
+
+        game.Tick(0.15);
+        Assert.Equal(1, game.PiecesPlaced);
+    }
+
+    [Fact]
+    public void LockResetLimitForcesLockAtFifteenResets()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
+        while (game.Active.Y > 0)
+        {
+            game.TrySoftDropStep();
+        }
+
+        Assert.True(game.IsGrounded());
+        var dx = 1;
+        for (var i = 0; i < TetrisGame.MaxLockResets - 1; i++)
+        {
+            Assert.True(game.TryMoveHorizontal(dx));
+            dx = -dx;
+            Assert.Equal(0, game.PiecesPlaced);
+        }
+
+        // 15th reset triggers immediate lock while grounded
+        game.TryMoveHorizontal(dx);
+        Assert.Equal(1, game.PiecesPlaced);
+    }
+
+    [Fact]
+    public void BlockOutTriggersWhenSpawnOverlapsExistingCells()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.T));
+
+        // Move active T away first, place a blocker at the next piece's spawn cell (4, 20), then lock active T.
+        Assert.True(game.TryMoveHorizontal(-3));
+        game.Board.SetCell(4, 20, CellKind.Garbage);
+        game.HardDrop();
+        Assert.True(game.IsGameOver);
+        Assert.Equal(GameEndReason.BlockOut, game.EndReason);
+    }
+
+    [Fact]
+    public void LockOutTriggersWhenPieceLocksEntirelyAboveVisibleBoard()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
+        // Support platform at row 19 so O locks at y=20..21
+        for (var x = 0; x < 6; x++)
+        {
+            game.Board.SetCell(x, 19, CellKind.Garbage);
+        }
+
+        game.HardDrop();
+        Assert.True(game.IsGameOver);
+        Assert.Equal(GameEndReason.LockOut, game.EndReason);
+    }
+
+    [Fact]
+    public void Sprint40LCompletesAt40LinesAndKeepsLevel1()
+    {
+        var game = new TetrisGame(GameMode.Sprint40L, 1u, customGenerator: new FixedPieceGenerator(PieceType.I));
+        for (var wave = 0; wave < 10; wave++)
+        {
+            // Fill rows 0..3 cols 0..5 & 7..9? Wait, easier: fill rows 0..3 cols 0..2 & 7..9, drop I horizontally? No, I width=4.
+            // Fill rows 0..3 cols 0..5 & 6..9 minus col 3..6 = 4 rows * 6 cols filled, then drop I horizontal? Wait I covers 4 cols in 1 row!
+            // So do 40 single-line clears cleanly with horizontal I at cols 3..6!
+            for (var r = 0; r < 4; r++)
+            {
+                for (var x = 0; x < Board.Width; x++)
+                {
+                    if (x < 3 || x > 6)
+                    {
+                        game.Board.SetCell(x, r, CellKind.Garbage);
+                    }
+                }
+            }
+
+            for (var i = 0; i < 4; i++)
+            {
+                game.HardDrop();
+            }
+        }
+
+        Assert.True(game.IsGameOver);
+        Assert.Equal(GameEndReason.SprintCompleted, game.EndReason);
+        Assert.Equal(40, game.LinesCleared);
+        Assert.Equal(1, game.Level);
+    }
+}
