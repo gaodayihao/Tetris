@@ -6,7 +6,7 @@
 
 | 里程碑 | 名称 | 覆盖需求 | 状态 | 核心出口判据 |
 |---|---|---|---|---|
-| [M1](M1-工程骨架与AOT基准对齐.md) | 工程骨架与 AOT 基准对齐 | 工程底座 | 待开始 | `Tetris.sln` 构建/单测/依赖守卫跑通；Godot 4.8 `.csproj` 与 `export_presets.cfg` 对齐 AOT 规范；`godot_ai` 本地就绪且被 gitignore/导出排除；Windows AOT `--smoke` 冒烟通过 |
+| [M1](M1-工程骨架与AOT基准对齐.md) | 工程骨架与 AOT 基准对齐 | 工程底座 | 进行中（待补 Windows 4.8 导出模板复验 AOT） | `Tetris.sln` 构建/单测/依赖守卫跑通；Godot 4.8 `.csproj` 与 `export_presets.cfg` 对齐 AOT 规范；`godot_ai` 本地就绪且被 gitignore/导出排除；Windows AOT `--smoke` 冒烟通过 |
 | M2 | 纯 C# 核心引擎 + 单元测试 | R1(核心), R4, R7, R8, R10, R11(计算), R13 | 待开始 | 规则、SRS/180° 踢墙、T-Spin/Mini、Hold、Ghost、垃圾行抵消与顶起上限全部有通过的单测 |
 | M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12 | 待开始 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条与音效齐备 |
 | M4 | 多端输入系统（键盘/手柄/虚拟按键） | R5, R6 | 待开始 | DAS/ARR/SDF 可调；左右 4+4 多点触控可用；手柄连接自动隐藏虚拟按键并居中放大棋盘 |

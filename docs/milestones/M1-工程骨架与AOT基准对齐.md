@@ -91,12 +91,12 @@
 
 | 任务 | 内容 | 写作用域 | 验收层 | 依赖 | 状态 |
 |---|---|---|---|---|---|
-| T1 | 初始化 Git 仓库与根级配置（`.gitignore`/`.gitattributes`/`.editorconfig`/`global.json`/`Directory.Build.props`/`Directory.Packages.props`） | 仓库根目录 | L2 | — | 待开始 |
-| T2 | 创建 `Tetris.sln`、`Tetris.Core`（含 `CoreInfo.cs`）、`Tetris.Core.Tests`（含 `AssemblyDependencyTests.cs`、`SmokeTests.cs`） | `Tetris.sln`、`src/Tetris.Core/`、`src/Tetris.Core.Tests/` | L1 | T1 | 待开始 |
-| T3 | 创建 `src/Tetris.Godot` 工程（`Tetris.Godot.csproj`、`project.godot`、`export_presets.cfg`、`Startup.tscn`、`Startup.cs`） | `src/Tetris.Godot/` | L1 | T2 | 待开始 |
-| T4 | 本地安装并启用 [`hi-godot/godot-ai`](https://github.com/hi-godot/godot-ai) 到 `src/Tetris.Godot/addons/godot_ai/`；核对 `git status` 未追踪插件文件且 Godot MCP 探活通过 | `src/Tetris.Godot/addons/godot_ai/`（gitignored） | 手工/MCP | T3 | 待开始 |
-| T5 | 执行 L1 全量构建与单测、L3 前置自检与 Windows Desktop 最小 NativeAOT 导出 + `--smoke` 冒烟 | `build/windows/`（gitignored） | L1, L3 | T3 | 待开始 |
-| T6 | 检查 `project.godot` 无残留 `_mcp_game_helper`/`[editor_plugins]`，跑 L2 校验，完成本地 Conventional Commit（不 push）并停下汇报 | 全仓 | L2 | T4, T5 | 待开始 |
+| T1 | 初始化 Git 仓库与根级配置（`.gitignore`/`.gitattributes`/`.editorconfig`/`global.json`/`Directory.Build.props`/`Directory.Packages.props`/`NuGet.config`） | 仓库根目录 | L2 | — | 已完成 |
+| T2 | 创建 `Tetris.sln`、`Tetris.Core`（含 `CoreInfo.cs`）、`Tetris.Core.Tests`（含 `AssemblyDependencyTests.cs`、`SmokeTests.cs`） | `Tetris.sln`、`src/Tetris.Core/`、`src/Tetris.Core.Tests/` | L1 | T1 | 已完成 |
+| T3 | 创建 `src/Tetris.Godot` 工程（`Tetris.Godot.csproj`、`project.godot`、`export_presets.cfg`、`Startup.tscn`、`Startup.cs`） | `src/Tetris.Godot/` | L1 | T2 | 已完成 |
+| T4 | 本地安装并启用 [`hi-godot/godot-ai`](https://github.com/hi-godot/godot-ai) 到 `src/Tetris.Godot/addons/godot_ai/`；核对 `git status` 未追踪插件文件且 Godot MCP 探活通过 | `src/Tetris.Godot/addons/godot_ai/`（gitignored） | 手工/MCP | T3 | 进行中（已复制且 gitignored；待用户在 Godot 4.8 打开工程并启用插件） |
+| T5 | 执行 L1 全量构建与单测、L3 前置自检与 Windows Desktop 最小 NativeAOT 导出 + `--smoke` 冒烟 | `build/windows/`（gitignored） | L1, L3 | T3 | 进行中（L1 与 headless JIT `--smoke` 已通过；Windows AOT 导出缺 `4.8.stable.mono/windows_release_x86_64.exe` 模板未跑） |
+| T6 | 检查 `project.godot` 无残留 `_mcp_game_helper`/`[editor_plugins]`，跑 L2 校验，完成本地 Conventional Commit（不 push）并停下汇报 | 全仓 | L2 | T4, T5 | 已完成（待最终汇报） |
 
 注：T4 插件安装后若 Godot 编辑器自动向 `project.godot` 写入 `[editor_plugins]` 或 `_mcp_game_helper` 自动加载项，在执行 T5 导出与 T6 提交前须先剥离这些临时项，避免把 MCP 调试代码打进 AOT 产物或提交到仓库。
 
@@ -173,8 +173,10 @@ Select-String -Path E:\learn\Tetris\src\Tetris.Godot\project.godot -Pattern '_mc
 
 | 检查项 | 命令 / 工具 | 结果 | 备注 |
 |---|---|---|---|
-| T1 Git 与根配置 | 待执行 | 未跑 | — |
-| T2/T3 L1 构建与单测 | `dotnet build` / `dotnet test` | 未跑 | — |
-| T4 `godot_ai` 插件与 MCP 探活 | 待执行 | 未跑 | — |
-| T5 L3 前置与 Windows AOT 冒烟 | 待执行 | 未跑 | — |
-| T6 本地提交哈希 | `git log -1` | 未跑 | — |
+| T1 Git 与根配置 | `git init -b main` + 根配置写入 | 通过 | 首提交 `048ed0c`（docs）；补充 `NuGet.config` 解决本机双包源触发的 `NU1507` |
+| T2/T3 L1 构建与单测 | `dotnet build Tetris.sln` / `dotnet test Tetris.sln --no-build` | 通过（0 警告 0 错误；2/2 单测通过） | `Tetris.Godot.csproj` 按 §5 抑制 `GHSA-p3jp-9v83-76w9`（`NU1903`） |
+| T4 `godot_ai` 插件与 MCP 探活 | 从只读参考复制至 `src/Tetris.Godot/addons/godot_ai/` + `git status --ignored -s` | 部分完成 | 文件已就绪且被 Git 忽略（`!! src/Tetris.Godot/addons/`）；待用户在 Godot 4.8 打开工程并启用插件后探活 MCP |
+| T5 Headless JIT 冒烟（非 AOT） | `Godot_v4.8-stable_mono_win64_console.exe --headless --path E:\learn\Tetris\src\Tetris.Godot --smoke` | 通过（exit 0） | 输出 `TETRIS CORE OK version=1`、`M1 SMOKE OK`（仅为无头 JIT 功能验证，不作 AOT 证据） |
+| T5 L3 前置自检 | 检查 SDK / Godot / 导出模板 / Windows SDK / MSVC | 缺 1 项 | SDK `10.0.401`、Godot 4.8、`E:\Windows Kits\10\`、VS 18 MSVC 均在；`4.8.stable.mono\` 仅含 Android 模板，缺 `windows_release_x86_64.exe` |
+| T5 Windows AOT 导出冒烟 | `--export-release "Windows Desktop"` | 未跑 | 阻塞于缺少 `%APPDATA%\Godot\export_templates\4.8.stable.mono\windows_release_x86_64.exe` |
+| T6 `project.godot` 卫生与本地提交 | 正则检查 + `git commit` | 通过 | 无 `_mcp_game_helper` / `[editor_plugins]` 残留；本地提交不 push（见 `git log -1`） |

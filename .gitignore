@@ -1,0 +1,11 @@
+bin/
+obj/
+build/
+.godot/
+.vs/
+.mcp/
+*.user
+*.uid
+src/Tetris.Godot/addons/godot_ai/
+src/Tetris.Godot/addons/.godot_ai_update/
+src/Tetris.Godot/android/

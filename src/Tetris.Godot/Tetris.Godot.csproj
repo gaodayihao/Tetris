@@ -1,0 +1,40 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- 桌面端与 Android linux-bionic-* 走 NativeAOT；传统 android-* 走标准 Mono 运行时 -->
+    <PublishAot Condition="!$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('android'))">true</PublishAot>
+    <!-- Godot.NET.Sdk 会隐式注入带版本的 GodotSharp 包，避免与中央包管理冲突 -->
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <!-- GodotSharp 未提供裁剪/AOT 标注，ILC 对其聚合出 IL2104/IL3053，仅降级为告警 -->
+    <WarningsNotAsErrors>IL2104;IL3053</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <!-- Android NativeAOT（linux-bionic-*）实验性编译与 NDK 链接参数 -->
+  <PropertyGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-bionic'))">
+    <DisableUnsupportedError>true</DisableUnsupportedError>
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+  </PropertyGroup>
+
+  <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-bionic'))">
+    <LinkerArg Include="-Wl,--undefined-version" />
+  </ItemGroup>
+
+  <!-- SDK 10.0.401 隐式注入 Microsoft.DotNet.ILCompiler 10.0.12，受 GHSA-p3jp-9v83-76w9 (Brotli) 影响；
+       显式 pin 到 10.0.14 会找不到配套 NativeAOT runtime pack。本项目不使用 Brotli/HTTPS，精确抑制。 -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-p3jp-9v83-76w9" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Tetris.Core/Tetris.Core.csproj" />
+  </ItemGroup>
+
+  <!-- AOT 裁剪时保留 Godot 宿主与核心程序集元数据 -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Tetris.Godot" />
+    <TrimmerRootAssembly Include="Tetris.Core" />
+    <TrimmerRootAssembly Include="GodotSharp" />
+  </ItemGroup>
+
+</Project>
