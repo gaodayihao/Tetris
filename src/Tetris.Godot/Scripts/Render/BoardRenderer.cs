@@ -42,6 +42,11 @@ public sealed partial class BoardRenderer : Control
         public float Duration = 0.22f;
     }
 
+    public override void _Ready()
+    {
+        ClipContents = false;
+    }
+
     public void BindGame(TetrisGame game)
     {
         _game = game;
@@ -215,8 +220,8 @@ public sealed partial class BoardRenderer : Control
         var boardRect = new Rect2(origin, new Vector2(boardW, boardH));
         var spawnRect = new Rect2(new Vector2(origin.X, origin.Y - spawnH), new Vector2(boardW, spawnH));
 
-        // R15: Red outer glow pulsing around playfield when in danger
-        DrawDangerGlow(boardRect, spawnRect);
+        // R15: Red outer glow pulsing around the 10x20 visible playfield only (excludes top 2-row spawn preview)
+        var dangerLevel = DrawDangerGlow(boardRect);
 
         // Spawn zone strip (y = 20..21)
         DrawRect(spawnRect, ThemePalette.SpawnZoneBg, filled: true);
@@ -332,8 +337,14 @@ public sealed partial class BoardRenderer : Control
             DrawRect(boardRect, ThemePalette.DangerRed with { A = Math.Min(1f, a * 2.5f) }, filled: false, width: 4f);
         }
 
-        // Crisp main border
-        DrawRect(boardRect, ThemePalette.BorderAccent with { A = 0.72f }, filled: false, width: 2f);
+        // Crisp main border (tinted red when in danger)
+        var mainBorderColor = dangerLevel switch
+        {
+            2 => ThemePalette.DangerRed,
+            1 => ThemePalette.DangerRed.Lerp(ThemePalette.BorderAccent, 0.25f),
+            _ => ThemePalette.BorderAccent with { A = 0.72f },
+        };
+        DrawRect(boardRect, mainBorderColor, filled: false, width: dangerLevel > 0 ? 2.5f : 2f);
 
         // Floating callouts
         var font = ThemeDB.FallbackFont;
@@ -378,11 +389,15 @@ public sealed partial class BoardRenderer : Control
         }
     }
 
-    private void DrawDangerGlow(Rect2 boardRect, Rect2 spawnRect)
+    /// <summary>
+    /// Draws pulsing multi-layer red outer glow around the 10x20 visible board only.
+    /// Returns 0 = safe, 1 = warning (>= row 15, 5th from top), 2 = critical (>= row 17 or Next[0] blocked).
+    /// </summary>
+    private int DrawDangerGlow(Rect2 boardRect)
     {
         if (_game is null || _game.IsGameOver)
         {
-            return;
+            return 0;
         }
 
         var dangerRow = _game.GetEffectiveDangerRow();
@@ -391,21 +406,26 @@ public sealed partial class BoardRenderer : Control
         var level1 = dangerRow >= TetrisGame.DangerLevel1Row || level2;
         if (!level1)
         {
-            return;
+            return 0;
         }
 
         var freq = level2 ? 11.5f : 5.2f;
         var pulse = 0.5f + 0.5f * MathF.Sin(_animTime * freq);
-        var baseAlpha = level2 ? (0.38f + 0.45f * pulse) : (0.20f + 0.32f * pulse);
-        var fullRect = new Rect2(spawnRect.Position, new Vector2(boardRect.Size.X, boardRect.Size.Y + spawnRect.Size.Y));
+        var baseAlpha = level2 ? (0.48f + 0.44f * pulse) : (0.28f + 0.36f * pulse);
 
-        for (var layer = 4; layer >= 1; layer--)
+        for (var layer = 6; layer >= 1; layer--)
         {
-            var expand = layer * (level2 ? 5.5f : 4.2f);
-            var glowRect = fullRect.Grow(expand);
-            var a = baseAlpha * (0.22f + (5 - layer) * 0.14f) / layer;
-            DrawRect(glowRect, ThemePalette.DangerRed with { A = Math.Clamp(a, 0f, 0.9f) }, filled: false, width: level2 ? 5f : 3.5f);
+            var expand = layer * (level2 ? 5.2f : 4.4f);
+            var glowRect = boardRect.Grow(expand);
+            var a = baseAlpha * (0.28f + (7 - layer) * 0.14f) / MathF.Sqrt(layer);
+            DrawRect(
+                glowRect,
+                ThemePalette.DangerRed with { A = Math.Clamp(a, 0f, 0.92f) },
+                filled: false,
+                width: level2 ? 6.5f : 5.0f);
         }
+
+        return level2 ? 2 : 1;
     }
 
     private Vector2 GetBoardOrigin()
