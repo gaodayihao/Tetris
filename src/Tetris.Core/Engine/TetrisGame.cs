@@ -211,6 +211,7 @@ public sealed class TetrisGame
 
         Active = candidate;
         Score += 1;
+        _gravityAccumulator = 0;
         _lastMoveWasRotation = false;
         _lockTimer = 0;
         if (Active.Y < _minYReached)
@@ -304,10 +305,11 @@ public sealed class TetrisGame
 
         if (!IsGrounded())
         {
-            _gravityAccumulator += deltaSeconds;
-            while (_gravityAccumulator >= secondsPerRow && !IsGrounded())
+            var rowsPerSecond = 1.0 / secondsPerRow;
+            _gravityAccumulator += deltaSeconds * rowsPerSecond;
+            while (_gravityAccumulator >= 1.0 && !IsGrounded())
             {
-                _gravityAccumulator -= secondsPerRow;
+                _gravityAccumulator -= 1.0;
                 var nextPos = Active with { Y = Active.Y - 1 };
                 if (!Board.CanPlace(nextPos))
                 {

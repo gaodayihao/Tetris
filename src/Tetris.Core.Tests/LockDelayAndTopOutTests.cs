@@ -105,4 +105,20 @@ public sealed class LockDelayAndTopOutTests
         Assert.Equal(40, game.LinesCleared);
         Assert.Equal(1, game.Level);
     }
+
+    [Fact]
+    public void SoftDropAfterWaitingDoesNotTeleportToBottom()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.T));
+        var startY = game.Active.Y;
+
+        // Wait 0.85s at Level 1 (1.0s/row): piece has not yet dropped a row.
+        game.Tick(0.85, softDropHeld: false);
+        Assert.Equal(startY, game.Active.Y);
+
+        // Press/hold soft drop for a single 16ms frame (20x SDF): must NOT burn the 0.85s as 17 rows.
+        game.Tick(0.016, softDropHeld: true, softDropFactor: 20.0);
+        var dropped = startY - game.Active.Y;
+        Assert.InRange(dropped, 0, 1);
+    }
 }
