@@ -196,7 +196,7 @@ src/
 - **40 行竞速（40L Sprint）**：固定 `L = 1` 重力。
 - **软降（Soft Drop）**：按住下键按 `SDF` 倍率加速下落（默认 `20×`；设置为 `0` 或 `∞` 表示瞬降至 Ghost）；每下落 1 格 +1 分。
 - **硬降（Hard Drop）**：立即移至 `ghostY` 并立刻锁定（跳过 Lock Delay）；每下落 1 格 +2 分。
-- **Lock Delay（Extended Placement Lock Down）**：方块下方接触障碍时开始累计 `0.5s`（`500ms`）锁定延迟。期间每次成功的水平移动或旋转会将计时器归零并使 `lockResetCount + 1`，上限 `15` 次；达到上限后只要再次落地即立即锁定。若方块下降到严格低于本周期历史最低 `minY` 的高度，重置 `lockResetCount = 0`。
+- **Lock Delay（Extended Placement Lock Down）**：方块下方接触障碍时开始累计锁定延迟，阈值为 `max(0.5s, T(L))`（1 级 / 40L / 1v1 为 `1.0s`，与当前自然下落周期对齐；4 级及以上保底 `0.5s`）。期间每次成功的水平移动或旋转会将计时器归零并使 `lockResetCount + 1`，上限 `15` 次；达到上限后只要再次落地即立即锁定。若方块下降到严格低于本周期历史最低 `minY` 的高度，重置 `lockResetCount = 0`。
 
 **Guideline 计分表（基础分 × `Level`）：**
 

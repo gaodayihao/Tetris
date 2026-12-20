@@ -305,7 +305,8 @@ public sealed class TetrisGame
             }
         }
 
-        var secondsPerRow = GravityTable.GetSecondsPerRow(Mode == GameMode.Sprint40L ? 1 : Level);
+        var baseSecondsPerRow = GravityTable.GetSecondsPerRow(Mode == GameMode.Sprint40L ? 1 : Level);
+        var secondsPerRow = baseSecondsPerRow;
         if (softDropHeld)
         {
             if (softDropFactor <= 0 || double.IsInfinity(softDropFactor))
@@ -358,9 +359,10 @@ public sealed class TetrisGame
         }
         else
         {
+            var effectiveLockDelay = Math.Max(LockDelaySeconds, baseSecondsPerRow);
             _gravityAccumulator = 0;
             _lockTimer += deltaSeconds;
-            if (_lockTimer >= LockDelaySeconds || _lockResetCount >= MaxLockResets)
+            if (_lockTimer >= effectiveLockDelay || _lockResetCount >= MaxLockResets)
             {
                 LockAndAdvance();
             }

@@ -7,7 +7,7 @@ namespace Tetris.Core.Tests;
 public sealed class LockDelayAndTopOutTests
 {
     [Fact]
-    public void PieceLocksAfterHalfSecondGrounded()
+    public void PieceLocksAfterGravityCycleAtLevel1()
     {
         var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
         while (game.Active.Y > 0)
@@ -16,11 +16,49 @@ public sealed class LockDelayAndTopOutTests
         }
 
         Assert.True(game.IsGrounded());
-        game.Tick(0.4);
+        // At Level 1, gravity cycle is 1.0s; grounded piece must NOT prematurely lock at 0.55s.
+        game.Tick(0.55);
         Assert.Equal(0, game.PiecesPlaced);
 
-        game.Tick(0.15);
+        game.Tick(0.50);
         Assert.Equal(1, game.PiecesPlaced);
+    }
+
+    [Fact]
+    public void PieceKeepsHalfSecondMinimumLockDelayAtHighLevel()
+    {
+        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.I));
+        // Clear 40 lines to reach Level 5 where gravity cycle < 0.5s.
+        for (var wave = 0; wave < 10; wave++)
+        {
+            for (var r = 0; r < 4; r++)
+            {
+                for (var x = 0; x < Board.Width; x++)
+                {
+                    if (x < 3 || x > 6)
+                    {
+                        game.Board.SetCell(x, r, CellKind.Garbage);
+                    }
+                }
+            }
+
+            for (var i = 0; i < 4; i++)
+            {
+                game.HardDrop();
+            }
+        }
+
+        Assert.True(game.Level >= 5);
+        while (game.TrySoftDropStep())
+        {
+        }
+
+        Assert.True(game.IsGrounded());
+        game.Tick(0.4);
+        Assert.Equal(40, game.PiecesPlaced);
+
+        game.Tick(0.15);
+        Assert.Equal(41, game.PiecesPlaced);
     }
 
     [Fact]
