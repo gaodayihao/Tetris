@@ -18,6 +18,12 @@ public partial class Startup : Control
         {
             GD.Print("M1 SMOKE OK");
         }
+        else if (HasFlag("--e2e-tspin"))
+        {
+            GD.Print("E2E T-SPIN START");
+            var runner = new Testing.TSpinE2ERunner { Name = "TSpinE2ERunner" };
+            GetTree().Root.CallDeferred(Node.MethodName.AddChild, runner);
+        }
         else
         {
             GD.Print("TETRIS READY");

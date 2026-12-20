@@ -1,6 +1,7 @@
 using Godot;
 using Tetris.Core.Engine;
 using Tetris.Core.Model;
+using Tetris.Core.Rules;
 using Tetris.Godot.Audio;
 using Tetris.Godot.GameInput;
 using Tetris.Godot.Persistence;
@@ -197,6 +198,37 @@ public sealed partial class SinglePlayerController : Control
             || (_game.Mode == GameMode.Marathon && _game.Level >= 10);
         _audio.SetDangerTempo(fastTempo);
 
+        RefreshHud();
+    }
+
+    internal TetrisGame CurrentGame => _game;
+
+    internal void HideVirtualPadForE2E()
+    {
+        _virtualPad.Visible = false;
+        _virtualPad.ResetTouches();
+        _inputModeLabel.Text = "键盘";
+        _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+    }
+
+    internal void StartCustomTestGame(GameMode mode, IPieceGenerator generator, Action<Board> setupBoard)
+    {
+        _paused = false;
+        _resultShown = false;
+        _pauseOverlay.Visible = false;
+        _resultOverlay.Visible = false;
+        _input.ResetAll();
+
+        _game = new TetrisGame(mode, 1u, customGenerator: generator);
+        setupBoard(_game.Board);
+        _game.PieceLocked += OnPieceLocked;
+
+        _boardRenderer.BindGame(_game);
+        _garbageGauge.UpdateFromQueue(_game.Garbage);
+        _modeTitle.Text = "E2E T-SPIN 按键验证";
+
+        _audio.StopBgm();
+        SyncInputEnabled();
         RefreshHud();
     }
 
