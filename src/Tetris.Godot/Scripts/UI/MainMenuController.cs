@@ -92,7 +92,7 @@ public sealed partial class MainMenuController : Control
         };
         left.AddChild(lanBtn);
 
-        var settingsBtn = ThemePalette.MakeStyledButton("设置（音效 / 手感 / 布局）", ThemePalette.BorderAccent, 22);
+        var settingsBtn = ThemePalette.MakeStyledButton("设置 (音效 / 手感 / 布局)", ThemePalette.BorderAccent, 22);
         settingsBtn.CustomMinimumSize = new Vector2(0f, 56f);
         settingsBtn.Pressed += () =>
         {

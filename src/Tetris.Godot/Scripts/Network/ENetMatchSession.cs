@@ -459,7 +459,7 @@ public sealed partial class ENetMatchSession : Node
 
             if (_elapsedSec - _lastRecvTime > DisconnectTimeoutSec)
             {
-                HandlePeerDisconnect(_remotePeer!, "连接超时（5秒未收到响应）");
+                HandlePeerDisconnect(_remotePeer!, "连接超时 (5秒未收到响应)");
             }
         }
         else if (Phase == SessionPhase.Connecting && _elapsedSec - _lastRecvTime > DisconnectTimeoutSec)

@@ -161,7 +161,7 @@ public sealed partial class LanDiscovery : Node
         }
         catch (Exception ex)
         {
-            error = $"无法监听 UDP 端口 {ProtocolConstants.DiscoveryPort}：{ex.Message}";
+            error = $"无法监听 UDP 端口 {ProtocolConstants.DiscoveryPort}: {ex.Message}";
             GD.PushWarning($"LanDiscovery: {error}");
             return false;
         }

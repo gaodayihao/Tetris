@@ -311,10 +311,10 @@ public sealed partial class SinglePlayerController : Control
             _resultTitle.Text = isWin ? (isNewRecord ? "40L 完成！新纪录！" : "40L 竞速完成！") : "挑战结束";
             _resultTitle.AddThemeColorOverride("font_color", isWin ? ThemePalette.AccentGold : ThemePalette.DangerRed);
             _resultBody.Text =
-                $"用时：{MainMenuController.FormatTimeMs(elapsedMs)}\n" +
-                $"消除行数：{_game.LinesCleared} / 40\n" +
-                $"落块数：{_game.PiecesPlaced}  (PPS: {pps:F2})\n" +
-                $"T-Spin：{_game.TSpinCount}  ·  得分：{_game.Score:N0}";
+                $"用时: {MainMenuController.FormatTimeMs(elapsedMs)}\n" +
+                $"消除行数: {_game.LinesCleared} / 40\n" +
+                $"落块数: {_game.PiecesPlaced}  (PPS: {pps:F2})\n" +
+                $"T-Spin: {_game.TSpinCount}  ·  得分: {_game.Score:N0}";
         }
         else
         {
@@ -345,10 +345,10 @@ public sealed partial class SinglePlayerController : Control
             _resultTitle.Text = isNewRecord ? "新纪录！" : "GAME OVER";
             _resultTitle.AddThemeColorOverride("font_color", isNewRecord ? ThemePalette.AccentGold : ThemePalette.DangerRed);
             _resultBody.Text =
-                $"得分：{_game.Score:N0}\n" +
-                $"消除行数：{_game.LinesCleared}  ·  等级：Lv.{_game.Level}\n" +
-                $"用时：{MainMenuController.FormatTimeMs(elapsedMs)}  ·  PPS: {pps:F2}\n" +
-                $"T-Spin：{_game.TSpinCount}  (Mini: {_game.TSpinMiniCount})  ·  PC: {_game.PerfectClearCount}";
+                $"得分: {_game.Score:N0}\n" +
+                $"消除行数: {_game.LinesCleared}  ·  等级: Lv.{_game.Level}\n" +
+                $"用时: {MainMenuController.FormatTimeMs(elapsedMs)}  ·  PPS: {pps:F2}\n" +
+                $"T-Spin: {_game.TSpinCount}  (Mini: {_game.TSpinMiniCount})  ·  PC: {_game.PerfectClearCount}";
         }
 
         _resultOverlay.Visible = true;

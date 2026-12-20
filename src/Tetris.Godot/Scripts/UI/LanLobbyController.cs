@@ -96,7 +96,7 @@ public sealed partial class LanLobbyController : Control
         }
         else
         {
-            SetStatus("正在扫描局域网与热点房间…（支持同 Wi-Fi / 热点直连）", ThemePalette.TextMuted);
+            SetStatus("正在扫描局域网与热点房间… (支持同 Wi-Fi / 热点直连)", ThemePalette.TextMuted);
         }
 
         RebuildRoomList();
@@ -106,8 +106,8 @@ public sealed partial class LanLobbyController : Control
     {
         var ips = LanDiscovery.GetLocalIPv4Addresses();
         _localIpsLabel.Text = ips.Count > 0
-            ? $"本机 IP：{string.Join(" / ", ips)}"
-            : "本机 IP：未检测到活跃 IPv4";
+            ? $"本机 IP: {string.Join(" / ", ips)}"
+            : "本机 IP: 未检测到活跃 IPv4";
     }
 
     private void OnCreateRoomPressed()
@@ -128,7 +128,7 @@ public sealed partial class LanLobbyController : Control
         _discovery.StopListening();
         _discovery.StartHostingBeacon(_session.BuildCurrentBeacon());
         ShowRoomView();
-        SetStatus("房间已创建，等待对手加入…（可让对手在列表发现或手动输入本机 IP）", ThemePalette.CounterCyan);
+        SetStatus("房间已创建，等待对手加入… (可让对手在列表发现或手动输入本机 IP)", ThemePalette.CounterCyan);
     }
 
     private void JoinRoomCandidates(IReadOnlyList<string> candidateIps, int port)
@@ -209,7 +209,7 @@ public sealed partial class LanLobbyController : Control
         _discovery.StopHostingBeacon();
         ShowBrowseView();
         StartDiscoveryListener();
-        SetStatus($"已断开：{reason}", ThemePalette.DangerRed);
+        SetStatus($"已断开: {reason}", ThemePalette.DangerRed);
     }
 
     private void ShowBrowseView()
@@ -226,21 +226,21 @@ public sealed partial class LanLobbyController : Control
         var comboText = _session.ComboTimeoutMs == 0 ? "无限时" : $"{_session.ComboTimeoutMs / 1000.0:F1} 秒";
         var seedText = _session.UseSameSeed ? "同随机种子" : "独立随机种子";
         _roomTitleLabel.Text = _session.IsHost
-            ? $"房间：{_session.RoomName}（你是房主）"
-            : $"已加入 {_session.RemotePlayerName} 的房间（客机）";
+            ? $"房间: {_session.RoomName} (你是房主)"
+            : $"已加入 {_session.RemotePlayerName} 的房间 (客机)";
         _roomMetaLabel.Text = _session.IsHost
-            ? $"赛制：{_session.TotalRounds} 局连打  ·  Combo：{comboText}  ·  {seedText}  ·  端口：{_session.GamePort}"
-            : $"等待双方准备后由房主同步赛制与开局  ·  端口：{_session.GamePort}";
+            ? $"赛制: {_session.TotalRounds} 局连打  ·  Combo: {comboText}  ·  {seedText}  ·  端口: {_session.GamePort}"
+            : $"等待双方准备后由房主同步赛制与开局  ·  端口: {_session.GamePort}";
 
         if (_session.IsHost)
         {
-            _hostCardName.Text = $"{_session.LocalPlayerName}（你 · 房主）";
+            _hostCardName.Text = $"{_session.LocalPlayerName} (你 · 房主)";
             _hostCardReady.Text = _session.LocalReady ? "已准备" : "未准备";
             _hostCardReady.AddThemeColorOverride("font_color", _session.LocalReady ? ThemePalette.CounterCyan : ThemePalette.TextMuted);
 
             if (_session.HasRemotePeer)
             {
-                _guestCardName.Text = $"{_session.RemotePlayerName}（客机）";
+                _guestCardName.Text = $"{_session.RemotePlayerName} (客机)";
                 _guestCardReady.Text = _session.RemoteReady ? "已准备" : "未准备";
                 _guestCardReady.AddThemeColorOverride("font_color", _session.RemoteReady ? ThemePalette.CounterCyan : ThemePalette.WarnYellow);
             }
@@ -253,11 +253,11 @@ public sealed partial class LanLobbyController : Control
         }
         else
         {
-            _hostCardName.Text = $"{_session.RemotePlayerName}（房主）";
+            _hostCardName.Text = $"{_session.RemotePlayerName} (房主)";
             _hostCardReady.Text = _session.RemoteReady ? "已准备" : "未准备";
             _hostCardReady.AddThemeColorOverride("font_color", _session.RemoteReady ? ThemePalette.CounterCyan : ThemePalette.WarnYellow);
 
-            _guestCardName.Text = $"{_session.LocalPlayerName}（你 · 客机）";
+            _guestCardName.Text = $"{_session.LocalPlayerName} (你 · 客机)";
             _guestCardReady.Text = _session.LocalReady ? "已准备" : "未准备";
             _guestCardReady.AddThemeColorOverride("font_color", _session.LocalReady ? ThemePalette.CounterCyan : ThemePalette.TextMuted);
         }
@@ -323,7 +323,7 @@ public sealed partial class LanLobbyController : Control
             };
             var primaryIp = room.CandidateIps.Count > 0 ? room.CandidateIps[0] : "未知";
             var extraNicText = room.CandidateIps.Count > 1 ? $" (+{room.CandidateIps.Count - 1} 备用网卡)" : "";
-            var detailLbl = new Label { Text = $"房主：{room.Beacon.HostName}  ·  {primaryIp}:{room.Beacon.GamePort}{extraNicText}  ·  {stateText}" };
+            var detailLbl = new Label { Text = $"房主: {room.Beacon.HostName}  ·  {primaryIp}:{room.Beacon.GamePort}{extraNicText}  ·  {stateText}" };
             detailLbl.AddThemeFontSizeOverride("font_size", 15);
             detailLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
             info.AddChild(detailLbl);
@@ -388,7 +388,7 @@ public sealed partial class LanLobbyController : Control
 
         _localIpsLabel = new Label
         {
-            Text = "本机 IP：--",
+            Text = "本机 IP: --",
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -425,7 +425,7 @@ public sealed partial class LanLobbyController : Control
         hv.AddThemeConstantOverride("separation", 12);
         hm.AddChild(hv);
 
-        var hostTitle = new Label { Text = "创建房间（房主）" };
+        var hostTitle = new Label { Text = "创建房间 (房主)" };
         hostTitle.AddThemeFontSizeOverride("font_size", 24);
         hostTitle.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.I));
         hv.AddChild(hostTitle);
@@ -440,20 +440,20 @@ public sealed partial class LanLobbyController : Control
 
         _comboOpt = new OptionButton { CustomMinimumSize = new Vector2(0f, 44f) };
         _comboOpt.AddThemeFontSizeOverride("font_size", 18);
-        _comboOpt.AddItem("2.0 秒（默认）", 2000);
+        _comboOpt.AddItem("2.0 秒 (默认)", 2000);
         _comboOpt.AddItem("3.0 秒", 3000);
         _comboOpt.AddItem("4.0 秒", 4000);
-        _comboOpt.AddItem("关闭限时（无限时）", 0);
+        _comboOpt.AddItem("关闭限时 (无限时)", 0);
         hv.AddChild(_comboOpt);
 
-        var roundsLbl = new Label { Text = "连打盘数（R16）" };
+        var roundsLbl = new Label { Text = "连打盘数 (R16)" };
         roundsLbl.AddThemeFontSizeOverride("font_size", 18);
         roundsLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         hv.AddChild(roundsLbl);
 
         _roundsOpt = new OptionButton { CustomMinimumSize = new Vector2(0f, 44f) };
         _roundsOpt.AddThemeFontSizeOverride("font_size", 18);
-        _roundsOpt.AddItem("5 局（默认）", 5);
+        _roundsOpt.AddItem("5 局 (默认)", 5);
         _roundsOpt.AddItem("1 局", 1);
         _roundsOpt.AddItem("10 局", 10);
         _roundsOpt.AddItem("15 局", 15);
@@ -496,7 +496,7 @@ public sealed partial class LanLobbyController : Control
         var joinHeader = new HBoxContainer();
         var joinTitle = new Label
         {
-            Text = "局域网自动发现房间（UDP 47888）",
+            Text = "局域网自动发现房间 (UDP 47888)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         joinTitle.AddThemeFontSizeOverride("font_size", 24);
@@ -522,7 +522,7 @@ public sealed partial class LanLobbyController : Control
 
         jv.AddChild(new HSeparator());
 
-        var manualLbl = new Label { Text = "手动 IP 直连（路由器禁广播 / 热点隔离兜底）" };
+        var manualLbl = new Label { Text = "手动 IP 直连 (路由器禁广播 / 热点隔离兜底)" };
         manualLbl.AddThemeFontSizeOverride("font_size", 17);
         manualLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         jv.AddChild(manualLbl);
@@ -531,7 +531,7 @@ public sealed partial class LanLobbyController : Control
         manualRow.AddThemeConstantOverride("separation", 10);
         _manualIpEdit = new LineEdit
         {
-            PlaceholderText = "房主 IP（如 192.168.43.1 或 127.0.0.1）",
+            PlaceholderText = "房主 IP (如 192.168.43.1 或 127.0.0.1)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0f, 46f),
         };

@@ -441,13 +441,13 @@ public sealed partial class VersusMatchController : Control
 
         if (!res.IsSeriesFinal)
         {
-            _resultP0Stats.Text = $"{name0}\n本局胜场：{res.Wins0}\n本局得分：{res.Score0:N0}\n本局消行：{res.Lines0}";
-            _resultP1Stats.Text = $"{name1}\n本局胜场：{res.Wins1}\n本局得分：{res.Score1:N0}\n本局消行：{res.Lines1}";
+            _resultP0Stats.Text = $"{name0}\n本局胜场: {res.Wins0}\n本局得分: {res.Score0:N0}\n本局消行: {res.Lines0}";
+            _resultP1Stats.Text = $"{name1}\n本局胜场: {res.Wins1}\n本局得分: {res.Score1:N0}\n本局消行: {res.Lines1}";
         }
         else
         {
-            _resultP0Stats.Text = $"{name0}\n总胜场：{res.Wins0}\n累计得分：{_session.SeriesScore0:N0}\n累计消行：{_session.SeriesLines0}";
-            _resultP1Stats.Text = $"{name1}\n总胜场：{res.Wins1}\n累计得分：{_session.SeriesScore1:N0}\n累计消行：{_session.SeriesLines1}";
+            _resultP0Stats.Text = $"{name0}\n总胜场: {res.Wins0}\n累计得分: {_session.SeriesScore0:N0}\n累计消行: {_session.SeriesLines0}";
+            _resultP1Stats.Text = $"{name1}\n总胜场: {res.Wins1}\n累计得分: {_session.SeriesScore1:N0}\n累计消行: {_session.SeriesLines1}";
         }
 
         _resultOverlay.Visible = true;
