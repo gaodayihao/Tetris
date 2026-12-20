@@ -539,7 +539,7 @@ public sealed partial class TSpinPracticeController : Control
         }
 
         var isAllDone = _currentLevelNumber >= TSpinLevelCatalog.TotalLevels;
-        _winTitle.Text = isAllDone ? "全部 20 关通关!" : $"第 {_currentLevelNumber} 关通关!";
+        _winTitle.Text = isAllDone ? $"全部 {TSpinLevelCatalog.TotalLevels} 关通关!" : $"第 {_currentLevelNumber} 关通关!";
         _winSummary.Text = $"{_session.Level.Title}\n{_session.LastSummaryText}";
         _nextLevelBtn.Visible = !isAllDone;
         _winOverlay.Visible = true;
@@ -646,6 +646,10 @@ public sealed partial class TSpinPracticeController : Control
                 "TST" => ThemePalette.GetPieceColor(PieceType.T).Lightened(0.2f),
                 "连招" => ThemePalette.AccentGold,
                 "大师" => ThemePalette.WarnOrange,
+                "构型" => ThemePalette.GetPieceColor(PieceType.S),
+                "搭槽" => ThemePalette.GetPieceColor(PieceType.J).Lightened(0.25f),
+                "定式" => ThemePalette.CounterCyan.Lightened(0.15f),
+                "连构" => ThemePalette.WarnYellow,
                 _ => ThemePalette.DangerRed,
             };
 
@@ -756,7 +760,7 @@ public sealed partial class TSpinPracticeController : Control
 
         var title = new Label
         {
-            Text = "T-Spin 20 关阶梯练习",
+            Text = $"T-Spin {TSpinLevelCatalog.TotalLevels} 关阶梯练习",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -767,7 +771,7 @@ public sealed partial class TSpinPracticeController : Control
 
         _progressLabel = new Label
         {
-            Text = "已通关: 0 / 20",
+            Text = $"已通关: 0 / {TSpinLevelCatalog.TotalLevels}",
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -821,7 +825,7 @@ public sealed partial class TSpinPracticeController : Control
 
         _levelTitleLabel = new Label
         {
-            Text = "第 1/20 关",
+            Text = $"第 1/{TSpinLevelCatalog.TotalLevels} 关",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,

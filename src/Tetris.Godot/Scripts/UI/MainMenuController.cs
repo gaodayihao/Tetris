@@ -1,5 +1,6 @@
 using Godot;
 using Tetris.Core.Model;
+using Tetris.Core.Practice;
 using Tetris.Godot.Audio;
 using Tetris.Godot.Persistence;
 using Tetris.Godot.Render;
@@ -84,7 +85,7 @@ public sealed partial class MainMenuController : Control
         left.AddChild(sprintBtn);
 
         var practiceBtn = ThemePalette.MakeStyledButton(
-            $"T-Spin 练习 ({_records.TSpinPracticeClearedCount}/20)",
+            $"T-Spin 练习 ({_records.TSpinPracticeClearedCount}/{TSpinLevelCatalog.TotalLevels})",
             ThemePalette.GetPieceColor(PieceType.T).Lightened(0.18f),
             24);
         practiceBtn.CustomMinimumSize = new Vector2(0f, 60f);

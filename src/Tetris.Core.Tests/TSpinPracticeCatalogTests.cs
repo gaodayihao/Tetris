@@ -17,8 +17,9 @@ public sealed class TSpinPracticeCatalogTests
     }
 
     [Fact]
-    public void CatalogHas20ValidLevelsWithSequentialIds()
+    public void CatalogHas40ValidLevelsWithSequentialIds()
     {
+        Assert.Equal(40, TSpinLevelCatalog.TotalLevels);
         Assert.Equal(TSpinLevelCatalog.TotalLevels, TSpinLevelCatalog.All.Count);
         for (var i = 0; i < TSpinLevelCatalog.All.Count; i++)
         {
@@ -28,6 +29,8 @@ public sealed class TSpinPracticeCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(lv.ObjectiveText));
             Assert.False(string.IsNullOrWhiteSpace(lv.HintText));
             Assert.NotEmpty(lv.PieceQueue);
+            Assert.NotNull(lv.SolutionSteps);
+            Assert.NotEmpty(lv.SolutionSteps);
             Assert.All(lv.BoardTopDown, row => Assert.Equal(Board.Width, row.Length));
         }
     }
@@ -333,19 +336,35 @@ public sealed class TSpinPracticeCatalogTests
     }
 
     [Fact]
-    public void All20Levels_BuiltInSolutionDemo_CompletesEveryLevel()
+    public void All40Levels_BuiltInSolutionDemo_CompletesEveryLevel()
     {
+        string[] forbidden = ["\uFF08", "\uFF09", "\uFF1A"];
+
         foreach (var level in TSpinLevelCatalog.All)
         {
             Assert.NotNull(level.SolutionSteps);
             Assert.NotEmpty(level.SolutionSteps);
             Assert.DoesNotContain("x=", level.HintText, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("y=", level.HintText, StringComparison.OrdinalIgnoreCase);
+            foreach (var ch in forbidden)
+            {
+                Assert.DoesNotContain(ch, level.Title);
+                Assert.DoesNotContain(ch, level.ObjectiveText);
+                Assert.DoesNotContain(ch, level.HintText);
+            }
 
             var s = new TSpinPracticeSession(level);
             foreach (var step in level.SolutionSteps)
             {
                 Assert.True(step.Count > 0, $"Lv.{level.LevelNumber}: invalid step count {step.Count}");
+                if (step.Caption is not null)
+                {
+                    foreach (var ch in forbidden)
+                    {
+                        Assert.DoesNotContain(ch, step.Caption);
+                    }
+                }
+
                 for (var i = 0; i < step.Count; i++)
                 {
                     Assert.True(

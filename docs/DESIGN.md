@@ -22,7 +22,7 @@
 | R14 | 攻击对手、抵消与被对手攻击时提供清晰视觉特效（能量弹道、抵消爆闪、受击红晕与震动） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M5 |
 | R15 | 快要失败时，棋盘四周以红色外发光闪烁提示（按有效危险高度双级闪烁，1v1 对手小窗同步红边预警） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M3, M5 |
 | R16 | 1v1 多局连打赛制：默认连打 5 局（开房可配置 `1 / 5 / 10 / 15 / 20` 局）；每局结束出双人结算并等双方都点击继续后开始下一局；打完总盘数出总结算 | `Tetris.Core.Protocol` / `Tetris.Godot.Network` / `UI` | [network-protocol.md §3](specs/network-protocol.md#3-房间状态机与异常处理) | M5 |
-| R17 | T-Spin 20 关阶梯练习模式：从入门 TSS/TSD/Mini 到搭顶/Hold/180°/ISO/NEO/FIN/TST/DT 炮/三连 TSD/垃圾行抵消/TSD 接全消 PC；按关解锁，已通关可重复练习，进度持久化至 `user://records.json` | `Tetris.Core.Practice` / `Tetris.Godot.UI` | [§5](#5-单人模式规格r1) | M7 |
+| R17 | T-Spin 40 关阶梯练习模式：Lv.1–20 技巧篇（入门 TSS/TSD/Mini 到搭顶/Hold/180°/ISO/NEO/FIN/TST/DT 炮/三连 TSD/垃圾行抵消/TSD 接全消 PC）+ Lv.21–40 场景构建篇（单块补墙造檐/双块联动与 Hold 控序/Donation/TKI-3/FIN 与 ISO 现搭/错位双连与 DT 炮现搭/残局搭檐/毕业全消），配套全关逐步动态演示与按键高亮；按关解锁，已通关可重复练习，进度持久化至 `user://records.json` | `Tetris.Core.Practice` / `Tetris.Godot.UI` | [§5](#5-单人模式规格r1) | M7 |
 
 ### 一期非目标（Non-Goals）
 
