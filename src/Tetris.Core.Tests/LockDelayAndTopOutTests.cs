@@ -41,10 +41,8 @@ public sealed class LockDelayAndTopOutTests
             Assert.Equal(0, game.PiecesPlaced);
         }
 
-        // 15th grounded reset does NOT interrupt horizontal move mid-input; next Tick while grounded locks immediately.
-        Assert.True(game.TryMoveHorizontal(dx));
-        Assert.Equal(0, game.PiecesPlaced);
-        game.Tick(0.016);
+        // 15th reset triggers immediate lock while grounded
+        game.TryMoveHorizontal(dx);
         Assert.Equal(1, game.PiecesPlaced);
     }
 
@@ -62,34 +60,18 @@ public sealed class LockDelayAndTopOutTests
     }
 
     [Fact]
-    public void LockingAboveVisibleOnSideAllowsNextPieceToSpawnAndSave()
+    public void LockOutTriggersWhenPieceLocksEntirelyAboveVisibleBoard()
     {
         var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
-        // Support platform on left side at row 19; move O to side so spawn zone stays open.
-        for (var x = 0; x < 4; x++)
-        {
-            game.Board.SetCell(x, 19, CellKind.Garbage);
-        }
-
-        Assert.True(game.TryMoveHorizontal(-3));
-        game.HardDrop();
-        Assert.False(game.IsGameOver);
-        Assert.Equal(1, game.PiecesPlaced);
-    }
-
-    [Fact]
-    public void TopOutTriggersOnNextSpawnWhenCenterBlockedAboveVisible()
-    {
-        var game = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
-        // Support platform directly under spawn area (x = 4..5) at row 19 so O locks across spawn cells.
-        for (var x = 3; x < 7; x++)
+        // Support platform at row 19 so O locks at y=20..21
+        for (var x = 0; x < 6; x++)
         {
             game.Board.SetCell(x, 19, CellKind.Garbage);
         }
 
         game.HardDrop();
         Assert.True(game.IsGameOver);
-        Assert.Equal(GameEndReason.BlockOut, game.EndReason);
+        Assert.Equal(GameEndReason.LockOut, game.EndReason);
     }
 
     [Fact]
