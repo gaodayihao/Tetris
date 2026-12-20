@@ -45,6 +45,18 @@ public sealed partial class VirtualPad : Control
     private Vector2 _rightOffset;
     private bool _hasSeenRealTouch;
     private bool _inputEnabled = true;
+    private GameInputAction? _demoHighlight;
+
+    public void SetDemoHighlight(GameInputAction? action)
+    {
+        if (_demoHighlight == action)
+        {
+            return;
+        }
+
+        _demoHighlight = action;
+        QueueRedraw();
+    }
 
     public void ApplySettings(SettingsData settings)
     {
@@ -201,7 +213,7 @@ public sealed partial class VirtualPad : Control
         for (var i = 0; i < _buttons.Length; i++)
         {
             var btn = _buttons[i];
-            var pressed = IsActionPressed(btn.Action);
+            var pressed = IsActionPressed(btn.Action) || (_demoHighlight.HasValue && _demoHighlight.Value == btn.Action);
             DrawVirtualButton(font, btn, pressed);
         }
     }

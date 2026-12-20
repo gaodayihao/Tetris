@@ -75,6 +75,37 @@ public sealed class TSpinPracticeSession
         return Game.TryHold();
     }
 
+    public bool ExecuteDemoAction(DemoAction action)
+    {
+        if (IsCompleted || IsFailed)
+        {
+            return false;
+        }
+
+        switch (action)
+        {
+            case DemoAction.MoveLeft:
+                return Game.TryMoveHorizontal(-1);
+            case DemoAction.MoveRight:
+                return Game.TryMoveHorizontal(1);
+            case DemoAction.SoftDrop:
+                return Game.TrySoftDropStep();
+            case DemoAction.HardDrop:
+                Game.HardDrop();
+                return true;
+            case DemoAction.RotateCw:
+                return Game.TryRotateCw();
+            case DemoAction.RotateCcw:
+                return Game.TryRotateCcw();
+            case DemoAction.Rotate180:
+                return Game.TryRotate180();
+            case DemoAction.Hold:
+                return TryHold();
+            default:
+                return false;
+        }
+    }
+
     /// <summary>
     /// Copies only the remaining real pieces belonging to this level (excluding internal filler O pieces).
     /// </summary>

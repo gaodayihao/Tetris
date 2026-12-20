@@ -28,7 +28,23 @@ public sealed partial class TSpinPracticeController : Control
     private int _currentLevelNumber = 1;
     private bool _inPlay;
     private bool _modalShown;
-    private bool _hintVisible;
+
+    // Animated demo playback state
+    private readonly record struct DemoMicroStep(
+        DemoAction Action,
+        string Caption,
+        int LogicalIndex,
+        int LogicalTotal,
+        float PreWait,
+        float PostWait);
+
+    private readonly List<DemoMicroStep> _demoQueue = [];
+    private bool _isDemoPlaying;
+    private int _demoIndex;
+    private double _demoTimer;
+    private bool _demoActionExecuted;
+    private bool _demoInitialWait;
+    private double _postDemoBannerTimer;
 
     // Views
     private Control _selectView = null!;
@@ -38,6 +54,9 @@ public sealed partial class TSpinPracticeController : Control
     private Control _playView = null!;
     private Label _levelTitleLabel = null!;
     private Label _inputModeLabel = null!;
+    private Button _demoBtn = null!;
+    private PanelContainer _demoBanner = null!;
+    private Label _demoCaptionLabel = null!;
     private VBoxContainer _topLeft = null!;
     private BoardRenderer _boardRenderer = null!;
     private PiecePreviewControl _holdPreview = null!;
@@ -106,7 +125,28 @@ public sealed partial class TSpinPracticeController : Control
 
     public override void _Process(double delta)
     {
-        if (!_inPlay || _session is null || _modalShown || _settingsPanel.Visible || _session.IsCompleted || _session.IsFailed)
+        if (!_inPlay || _session is null || _settingsPanel.Visible)
+        {
+            return;
+        }
+
+        if (_isDemoPlaying)
+        {
+            TickDemo(delta);
+            return;
+        }
+
+        if (_postDemoBannerTimer > 0.0)
+        {
+            _postDemoBannerTimer -= delta;
+            if (_postDemoBannerTimer <= 0.0)
+            {
+                _postDemoBannerTimer = 0.0;
+                _demoBanner.Visible = false;
+            }
+        }
+
+        if (_modalShown || _session.IsCompleted || _session.IsFailed)
         {
             return;
         }
@@ -118,6 +158,7 @@ public sealed partial class TSpinPracticeController : Control
 
     private void ShowLevelSelect()
     {
+        StopDemo(resetBoard: false);
         _inPlay = false;
         _modalShown = false;
         _selectView.Visible = true;
@@ -125,14 +166,26 @@ public sealed partial class TSpinPracticeController : Control
         _winOverlay.Visible = false;
         _failOverlay.Visible = false;
         _virtualPad.Visible = false;
+        _virtualPad.SetDemoHighlight(null);
         _virtualPad.ResetTouches();
         _audio.StopBgm();
         SyncInputEnabled();
         RebuildLevelGrid();
     }
 
-    private void StartLevel(int levelNumber)
+    private void StartLevel(int levelNumber, bool clearBanner = true)
     {
+        _isDemoPlaying = false;
+        _demoQueue.Clear();
+        _virtualPad.SetDemoHighlight(null);
+        if (clearBanner)
+        {
+            _postDemoBannerTimer = 0.0;
+            _demoBanner.Visible = false;
+        }
+
+        _demoBtn.Text = "看演示";
+
         _currentLevelNumber = Math.Clamp(levelNumber, 1, TSpinLevelCatalog.TotalLevels);
         var def = TSpinLevelCatalog.GetLevel(_currentLevelNumber);
 
@@ -143,7 +196,6 @@ public sealed partial class TSpinPracticeController : Control
 
         _inPlay = true;
         _modalShown = false;
-        _hintVisible = false;
         _selectView.Visible = false;
         _playView.Visible = true;
         _winOverlay.Visible = false;
@@ -157,12 +209,228 @@ public sealed partial class TSpinPracticeController : Control
         _goalBadgeLabel.Text = $"{def.Category}" + (def.AllowHold ? " · 可 Hold" : " · 禁 Hold");
         _goalTextLabel.Text = def.ObjectiveText;
         _hintLabel.Text = $"提示: {def.HintText}";
-        _hintLabel.Visible = false;
+        _hintLabel.Visible = true;
 
         ApplyInputLayout();
         SyncInputEnabled();
         RefreshPlayHud();
     }
+
+    private void ToggleDemo()
+    {
+        if (!_inPlay || _settingsPanel.Visible)
+        {
+            return;
+        }
+
+        if (_isDemoPlaying)
+        {
+            StopDemo(resetBoard: true);
+        }
+        else
+        {
+            StartDemo();
+        }
+    }
+
+    private void StartDemo()
+    {
+        var def = TSpinLevelCatalog.GetLevel(_currentLevelNumber);
+        if (def.SolutionSteps is null || def.SolutionSteps.Length == 0)
+        {
+            return;
+        }
+
+        StartLevel(_currentLevelNumber, clearBanner: false);
+        _isDemoPlaying = true;
+        _demoQueue.Clear();
+        _demoIndex = 0;
+        _demoTimer = 0.0;
+        _demoActionExecuted = false;
+        _demoInitialWait = true;
+        _postDemoBannerTimer = 0.0;
+
+        var totalLogical = def.SolutionSteps.Length;
+        for (var i = 0; i < totalLogical; i++)
+        {
+            var step = def.SolutionSteps[i];
+            var caption = string.IsNullOrWhiteSpace(step.Caption) ? FormatDemoAction(step.Action) : step.Caption;
+            var (preWait, postWait) = step.Action switch
+            {
+                DemoAction.SoftDrop => (0.0f, 0.065f),
+                DemoAction.MoveLeft or DemoAction.MoveRight => (0.06f, 0.20f),
+                DemoAction.HardDrop => (0.25f, 1.40f),
+                _ => (0.25f, 0.55f),
+            };
+
+            for (var c = 0; c < step.Count; c++)
+            {
+                _demoQueue.Add(new DemoMicroStep(step.Action, caption, i + 1, totalLogical, preWait, postWait));
+            }
+        }
+
+        _demoBtn.Text = "停止演示";
+        _demoCaptionLabel.Text = "演示准备中: 请看方块和右下角按键高亮";
+        _demoBanner.Visible = true;
+        _virtualPad.SetDemoHighlight(null);
+        SyncInputEnabled();
+    }
+
+    private void StopDemo(bool resetBoard, bool showFinishedBanner = false)
+    {
+        var wasPlaying = _isDemoPlaying;
+        _isDemoPlaying = false;
+        _demoQueue.Clear();
+        _virtualPad.SetDemoHighlight(null);
+        _demoBtn.Text = "看演示";
+
+        if (resetBoard && wasPlaying && _inPlay)
+        {
+            StartLevel(_currentLevelNumber, clearBanner: !showFinishedBanner);
+        }
+
+        if (showFinishedBanner)
+        {
+            _demoCaptionLabel.Text = "演示完成, 现在轮到你了!";
+            _demoBanner.Visible = true;
+            _postDemoBannerTimer = 2.8;
+        }
+        else if (!resetBoard)
+        {
+            _postDemoBannerTimer = 0.0;
+            _demoBanner.Visible = false;
+        }
+
+        SyncInputEnabled();
+    }
+
+    private void TickDemo(double delta)
+    {
+        if (_session is null || _demoIndex >= _demoQueue.Count)
+        {
+            StopDemo(resetBoard: true, showFinishedBanner: true);
+            return;
+        }
+
+        _demoTimer += delta;
+
+        if (_demoInitialWait)
+        {
+            if (_demoTimer < 0.45)
+            {
+                return;
+            }
+
+            _demoInitialWait = false;
+            _demoTimer = 0.0;
+        }
+
+        var step = _demoQueue[_demoIndex];
+        var padAction = MapDemoAction(step.Action);
+
+        if (!_demoActionExecuted)
+        {
+            _demoCaptionLabel.Text = $"演示 ({step.LogicalIndex}/{step.LogicalTotal}): {step.Caption}";
+            _virtualPad.SetDemoHighlight(padAction);
+
+            if (_demoTimer < step.PreWait)
+            {
+                return;
+            }
+
+            ExecuteDemoStep(step.Action);
+            _demoActionExecuted = true;
+            _demoTimer = 0.0;
+            return;
+        }
+
+        if (step.Action != DemoAction.SoftDrop && _demoTimer > 0.18)
+        {
+            _virtualPad.SetDemoHighlight(null);
+        }
+
+        if (_demoTimer >= step.PostWait)
+        {
+            _demoIndex++;
+            _demoActionExecuted = false;
+            _demoTimer = 0.0;
+            if (_demoIndex >= _demoQueue.Count)
+            {
+                StopDemo(resetBoard: true, showFinishedBanner: true);
+            }
+        }
+    }
+
+    private void ExecuteDemoStep(DemoAction action)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        if (action == DemoAction.HardDrop)
+        {
+            var before = _session.Game.Active;
+            var ghostY = _session.Game.GetGhostY();
+            _boardRenderer.NotifyHardDrop(before, ghostY);
+            _session.ExecuteDemoAction(action);
+            _audio.PlaySfx(SfxKind.HardDrop);
+            RefreshPlayHud();
+            return;
+        }
+
+        if (!_session.ExecuteDemoAction(action))
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case DemoAction.MoveLeft:
+            case DemoAction.MoveRight:
+                _audio.PlaySfx(SfxKind.Move);
+                break;
+            case DemoAction.SoftDrop:
+                _audio.PlaySfx(SfxKind.SoftDrop);
+                break;
+            case DemoAction.RotateCw:
+            case DemoAction.RotateCcw:
+            case DemoAction.Rotate180:
+                _audio.PlaySfx(SfxKind.Rotate);
+                break;
+            case DemoAction.Hold:
+                _audio.PlaySfx(SfxKind.Hold);
+                break;
+        }
+
+        RefreshPlayHud();
+    }
+
+    private static GameInputAction MapDemoAction(DemoAction action) => action switch
+    {
+        DemoAction.MoveLeft => GameInputAction.MoveLeft,
+        DemoAction.MoveRight => GameInputAction.MoveRight,
+        DemoAction.SoftDrop => GameInputAction.SoftDrop,
+        DemoAction.HardDrop => GameInputAction.HardDrop,
+        DemoAction.RotateCw => GameInputAction.RotateCw,
+        DemoAction.RotateCcw => GameInputAction.RotateCcw,
+        DemoAction.Rotate180 => GameInputAction.Rotate180,
+        DemoAction.Hold => GameInputAction.Hold,
+        _ => GameInputAction.SoftDrop,
+    };
+
+    private static string FormatDemoAction(DemoAction action) => action switch
+    {
+        DemoAction.MoveLeft => "左移",
+        DemoAction.MoveRight => "右移",
+        DemoAction.SoftDrop => "软降",
+        DemoAction.HardDrop => "硬降",
+        DemoAction.RotateCw => "顺时针旋转",
+        DemoAction.RotateCcw => "逆时针旋转",
+        DemoAction.Rotate180 => "180 度旋转",
+        DemoAction.Hold => "暂存",
+        _ => string.Empty,
+    };
 
     private void OnSystemAction(GameInputAction action)
     {
@@ -255,7 +523,7 @@ public sealed partial class TSpinPracticeController : Control
 
     private void OnLevelCompleted()
     {
-        if (_session is null)
+        if (_session is null || _isDemoPlaying)
         {
             return;
         }
@@ -279,7 +547,7 @@ public sealed partial class TSpinPracticeController : Control
 
     private void OnLevelFailed(string reason)
     {
-        if (_session is null)
+        if (_session is null || _isDemoPlaying)
         {
             return;
         }
@@ -294,7 +562,7 @@ public sealed partial class TSpinPracticeController : Control
 
     private void SyncInputEnabled()
     {
-        var enabled = _inPlay && !_modalShown && !_settingsPanel.Visible && _session is not null && !_session.IsCompleted && !_session.IsFailed;
+        var enabled = _inPlay && !_isDemoPlaying && !_modalShown && !_settingsPanel.Visible && _session is not null && !_session.IsCompleted && !_session.IsFailed;
         _input.GameplayInputEnabled = enabled;
         _virtualPad.InputEnabled = enabled;
     }
@@ -573,14 +841,10 @@ public sealed partial class TSpinPracticeController : Control
         _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
         topBar.AddChild(_inputModeLabel);
 
-        var hintBtn = ThemePalette.MakeStyledButton("提示", ThemePalette.AccentGold, 18);
-        hintBtn.CustomMinimumSize = new Vector2(84f, 42f);
-        hintBtn.Pressed += () =>
-        {
-            _hintVisible = !_hintVisible;
-            _hintLabel.Visible = _hintVisible;
-        };
-        topBar.AddChild(hintBtn);
+        _demoBtn = ThemePalette.MakeStyledButton("看演示", ThemePalette.AccentGold, 18);
+        _demoBtn.CustomMinimumSize = new Vector2(106f, 42f);
+        _demoBtn.Pressed += ToggleDemo;
+        topBar.AddChild(_demoBtn);
 
         var retryBtn = ThemePalette.MakeStyledButton("重开", ThemePalette.WarnOrange, 18);
         retryBtn.CustomMinimumSize = new Vector2(84f, 42f);
@@ -675,13 +939,51 @@ public sealed partial class TSpinPracticeController : Control
         _hintLabel = new Label
         {
             Text = "",
-            Visible = false,
+            Visible = true,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
         _hintLabel.AddThemeFontSizeOverride("font_size", 15);
         _hintLabel.AddThemeColorOverride("font_color", ThemePalette.WarnYellow);
         ov.AddChild(_hintLabel);
         _topLeft.AddChild(objPanel);
+
+        // Prominent gold-bordered demo caption banner (top-center inside play area, never blocks bottom setups)
+        _demoBanner = new PanelContainer
+        {
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+            AnchorLeft = 0.5f,
+            AnchorRight = 0.5f,
+            AnchorTop = 0f,
+            AnchorBottom = 0f,
+            OffsetLeft = -260f,
+            OffsetRight = 260f,
+            OffsetTop = 18f,
+            OffsetBottom = 72f,
+            GrowHorizontal = GrowDirection.Both,
+        };
+        _demoBanner.AddThemeStyleboxOverride(
+            "panel",
+            ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark with { A = 0.92f }, ThemePalette.AccentGold, 2, 12));
+        var demoBannerMargin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        demoBannerMargin.AddThemeConstantOverride("margin_left", 18);
+        demoBannerMargin.AddThemeConstantOverride("margin_right", 18);
+        demoBannerMargin.AddThemeConstantOverride("margin_top", 8);
+        demoBannerMargin.AddThemeConstantOverride("margin_bottom", 8);
+        _demoBanner.AddChild(demoBannerMargin);
+
+        _demoCaptionLabel = new Label
+        {
+            Text = "",
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        _demoCaptionLabel.AddThemeFontSizeOverride("font_size", 20);
+        _demoCaptionLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        demoBannerMargin.AddChild(_demoCaptionLabel);
+        playArea.AddChild(_demoBanner);
 
         _virtualPad = new VirtualPad { Name = "VirtualPad", Visible = false };
         AddChild(_virtualPad);
@@ -735,12 +1037,17 @@ public sealed partial class TSpinPracticeController : Control
         failBox.AddChild(failBtnRow);
 
         var retryFailBtn = ThemePalette.MakeStyledButton("重试本关 (R)", ThemePalette.WarnOrange, 23);
-        retryFailBtn.CustomMinimumSize = new Vector2(220f, 56f);
+        retryFailBtn.CustomMinimumSize = new Vector2(200f, 56f);
         retryFailBtn.Pressed += () => StartLevel(_currentLevelNumber);
         failBtnRow.AddChild(retryFailBtn);
 
+        var demoFailBtn = ThemePalette.MakeStyledButton("看演示", ThemePalette.AccentGold, 22);
+        demoFailBtn.CustomMinimumSize = new Vector2(150f, 56f);
+        demoFailBtn.Pressed += StartDemo;
+        failBtnRow.AddChild(demoFailBtn);
+
         var failBackBtn = ThemePalette.MakeStyledButton("返回选关", ThemePalette.TextMuted, 21);
-        failBackBtn.CustomMinimumSize = new Vector2(170f, 56f);
+        failBackBtn.CustomMinimumSize = new Vector2(160f, 56f);
         failBackBtn.Pressed += ShowLevelSelect;
         failBtnRow.AddChild(failBackBtn);
     }

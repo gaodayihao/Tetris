@@ -331,4 +331,31 @@ public sealed class TSpinPracticeCatalogTests
         Assert.False(s.IsCompleted);
         Assert.True(s.IsFailed);
     }
+
+    [Fact]
+    public void All20Levels_BuiltInSolutionDemo_CompletesEveryLevel()
+    {
+        foreach (var level in TSpinLevelCatalog.All)
+        {
+            Assert.NotNull(level.SolutionSteps);
+            Assert.NotEmpty(level.SolutionSteps);
+            Assert.DoesNotContain("x=", level.HintText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("y=", level.HintText, StringComparison.OrdinalIgnoreCase);
+
+            var s = new TSpinPracticeSession(level);
+            foreach (var step in level.SolutionSteps)
+            {
+                Assert.True(step.Count > 0, $"Lv.{level.LevelNumber}: invalid step count {step.Count}");
+                for (var i = 0; i < step.Count; i++)
+                {
+                    Assert.True(
+                        s.ExecuteDemoAction(step.Action),
+                        $"Lv.{level.LevelNumber}: demo action {step.Action} (step {i + 1}/{step.Count}, '{step.Caption}') returned false");
+                }
+            }
+
+            Assert.True(s.IsCompleted, $"Lv.{level.LevelNumber}: demo did not complete level (fail={s.FailureReason})");
+            Assert.False(s.IsFailed, $"Lv.{level.LevelNumber}: demo marked level failed ({s.FailureReason})");
+        }
+    }
 }
