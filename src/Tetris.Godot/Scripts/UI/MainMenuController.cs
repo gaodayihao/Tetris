@@ -83,6 +83,18 @@ public sealed partial class MainMenuController : Control
         sprintBtn.Pressed += () => LaunchSinglePlayer(GameMode.Sprint40L);
         left.AddChild(sprintBtn);
 
+        var practiceBtn = ThemePalette.MakeStyledButton(
+            $"T-Spin 练习 ({_records.TSpinPracticeClearedCount}/20)",
+            ThemePalette.GetPieceColor(PieceType.T).Lightened(0.18f),
+            24);
+        practiceBtn.CustomMinimumSize = new Vector2(0f, 60f);
+        practiceBtn.Pressed += () =>
+        {
+            _audio.PlaySfx(SfxKind.UiClick);
+            GetTree().ChangeSceneToFile("res://Scenes/TSpinPractice.tscn");
+        };
+        left.AddChild(practiceBtn);
+
         var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战", ThemePalette.GetPieceColor(PieceType.L), 25);
         lanBtn.CustomMinimumSize = new Vector2(0f, 60f);
         lanBtn.Pressed += () =>

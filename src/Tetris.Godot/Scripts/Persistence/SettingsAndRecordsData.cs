@@ -77,6 +77,7 @@ public sealed class RecordsData
     public double MarathonBestPps { get; set; }
     public int SprintBestTimeMs { get; set; }
     public double SprintBestPps { get; set; }
+    public int TSpinPracticeClearedCount { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true)]

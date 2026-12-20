@@ -11,7 +11,8 @@
 | M3 | 程序化渲染、音效与单人模式 | R1, R8, R9, R10, R12, R15(单人) | 已完成 | 可玩马拉松 & 40L Sprint；顶端虚线 Next1、Next4、空心 Ghost、Hold、垃圾行预警条、主棋盘濒危红色外发光双级闪烁与 `ChiptuneBgm` 齐备 |
 | M4 | 多端输入系统（键盘/手柄/虚拟按键） | R5, R6 | 已完成 | DAS/ARR/SDF 可调；左右 4+4 多点触控可用；手柄连接自动隐藏虚拟按键并居中放大棋盘 |
 | M5 | 局域网 UDP 自动发现与 1v1 ENet 对战 | R2, R3, R11, R12, R13, R14, R15(联机), R16 | 已完成 | 热点直连与同 Wi-Fi 自动发现房间 + 手动 IP 兜底；多局连打赛制（默认 5 局，可配 1/5/10/15/20）；1v1 实时小窗、攻防弹道/抵消爆闪/受击红晕、对手濒危红边、顶起与小局/总结算跑通 |
-| M6 | Android NativeAOT Release 发布与真机验收 | R1–R16 全量 | 待开始 | Android `linux-bionic-arm64` Release APK（`E:\learn\keys` 签名）通过真机/热点联机验收；Windows 以开发测试为主 |
+| M6 | Android NativeAOT Release 发布与真机验收 | R1–R16 全量 | 已完成 | Android `linux-bionic-arm64` Release APK（`E:\learn\keys` 签名）通过真机/热点双机多局 1v1 实战验收；Windows 以开发测试为主 |
+| M7 | T-Spin 20 关阶梯练习模式 | R17 | 已完成 | 主菜单入口、5×4 选关与顺序解锁/重玩、20 关纯 C# 题库与 20 条确定性通关单测全绿、进度 AOT 安全持久化 |
 
 ---
 

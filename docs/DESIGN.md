@@ -22,6 +22,7 @@
 | R14 | 攻击对手、抵消与被对手攻击时提供清晰视觉特效（能量弹道、抵消爆闪、受击红晕与震动） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M5 |
 | R15 | 快要失败时，棋盘四周以红色外发光闪烁提示（按有效危险高度双级闪烁，1v1 对手小窗同步红边预警） | `Tetris.Godot.Render` | [§6.5](#65-程序化视觉与音效) | M3, M5 |
 | R16 | 1v1 多局连打赛制：默认连打 5 局（开房可配置 `1 / 5 / 10 / 15 / 20` 局）；每局结束出双人结算并等双方都点击继续后开始下一局；打完总盘数出总结算 | `Tetris.Core.Protocol` / `Tetris.Godot.Network` / `UI` | [network-protocol.md §3](specs/network-protocol.md#3-房间状态机与异常处理) | M5 |
+| R17 | T-Spin 20 关阶梯练习模式：从入门 TSS/TSD/Mini 到搭顶/Hold/180°/ISO/NEO/FIN/TST/DT 炮/三连 TSD/垃圾行抵消/TSD 接全消 PC；按关解锁，已通关可重复练习，进度持久化至 `user://records.json` | `Tetris.Core.Practice` / `Tetris.Godot.UI` | [§5](#5-单人模式规格r1) | M7 |
 
 ### 一期非目标（Non-Goals）
 
