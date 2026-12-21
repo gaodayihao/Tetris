@@ -11,4 +11,5 @@ public readonly record struct ClearResult(
     int CancelledGarbage,
     int OutgoingAttack,
     int OutgoingHoleColumn,
-    int RisenGarbage);
+    int RisenGarbage,
+    uint ClearedRowMask = 0);

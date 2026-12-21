@@ -15,6 +15,7 @@ public sealed partial class BoardRenderer : Control
 
     private readonly List<FloatingCallout> _callouts = new();
     private readonly List<DropTrail> _trails = new();
+    private readonly List<RowClearEffect> _rowClears = new();
 
     private TetrisGame? _game;
     private float _cellSize = 26f;
@@ -42,6 +43,14 @@ public sealed partial class BoardRenderer : Control
         public float Duration = 0.22f;
     }
 
+    private sealed class RowClearEffect
+    {
+        public int RowY;
+        public Color Accent;
+        public float Elapsed;
+        public float Duration = 0.28f;
+    }
+
     public override void _Ready()
     {
         ClipContents = false;
@@ -52,6 +61,7 @@ public sealed partial class BoardRenderer : Control
         _game = game;
         _callouts.Clear();
         _trails.Clear();
+        _rowClears.Clear();
         _clearFlashTimer = 0f;
         _hitFlashTimer = 0f;
         _shakeTimer = 0f;
@@ -96,6 +106,28 @@ public sealed partial class BoardRenderer : Control
         if (result.LinesCleared > 0)
         {
             _clearFlashTimer = 0.14f;
+            if (result.ClearedRowMask != 0u)
+            {
+                var accent = result.IsPerfectClear
+                    ? ThemePalette.AccentGold
+                    : result.TSpin != TSpinKind.None
+                        ? ThemePalette.GetPieceColor(PieceType.T).Lightened(0.3f)
+                        : result.LinesCleared >= 4
+                            ? ThemePalette.GetPieceColor(PieceType.I).Lightened(0.25f)
+                            : ThemePalette.CounterCyan.Lightened(0.2f);
+
+                for (var y = 0; y < Board.VisibleHeight; y++)
+                {
+                    if ((result.ClearedRowMask & (1u << y)) != 0u)
+                    {
+                        _rowClears.Add(new RowClearEffect
+                        {
+                            RowY = y,
+                            Accent = accent,
+                        });
+                    }
+                }
+            }
         }
 
         if (result.RisenGarbage > 0)
@@ -205,6 +237,15 @@ public sealed partial class BoardRenderer : Control
             if (_callouts[i].Elapsed >= _callouts[i].Duration)
             {
                 _callouts.RemoveAt(i);
+            }
+        }
+
+        for (var i = _rowClears.Count - 1; i >= 0; i--)
+        {
+            _rowClears[i].Elapsed += dt;
+            if (_rowClears[i].Elapsed >= _rowClears[i].Duration)
+            {
+                _rowClears.RemoveAt(i);
             }
         }
 
@@ -322,6 +363,9 @@ public sealed partial class BoardRenderer : Control
             }
         }
 
+        // Horizontal row line-clear sweep & center-outward cell dissolve VFX
+        DrawRowClearEffects(origin, boardW);
+
         // Line clear flash overlay
         if (_clearFlashTimer > 0f)
         {
@@ -360,6 +404,70 @@ public sealed partial class BoardRenderer : Control
             var pos = new Vector2(centerX - strSize.X * 0.5f, y);
             DrawString(font, pos + new Vector2(2f, 2f), c.Text, HorizontalAlignment.Left, -1, fontSize, Colors.Black with { A = alpha * 0.85f });
             DrawString(font, pos, c.Text, HorizontalAlignment.Left, -1, fontSize, c.Color with { A = alpha });
+        }
+    }
+
+    private void DrawRowClearEffects(Vector2 origin, float boardW)
+    {
+        if (_rowClears.Count == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < _rowClears.Count; i++)
+        {
+            var fx = _rowClears[i];
+            var t = Math.Clamp(fx.Elapsed / fx.Duration, 0f, 1f);
+            var invT = 1f - t;
+            var screenRow = Board.VisibleHeight - 1 - fx.RowY;
+            var rowY = origin.Y + screenRow * _cellSize;
+            var rowCenterY = rowY + _cellSize * 0.5f;
+            var rowCenterX = origin.X + boardW * 0.5f;
+
+            // 1. Initial white-hot full-row flash
+            if (t < 0.35f)
+            {
+                var flashAlpha = (1f - t / 0.35f) * 0.68f;
+                var flashRect = new Rect2(origin.X, rowY, boardW, _cellSize);
+                DrawRect(flashRect, Colors.White with { A = flashAlpha }, filled: true);
+            }
+
+            // 2. Center-outward 10-cell dissolve
+            for (var x = 0; x < Board.Width; x++)
+            {
+                var distFromCenter = MathF.Abs(x - 4.5f) / 4.5f;
+                var ct = Math.Clamp((t - distFromCenter * 0.22f) / 0.78f, 0f, 1f);
+                if (ct >= 1f)
+                {
+                    continue;
+                }
+
+                var cellScale = 1f - ct * 0.85f;
+                var cellW = _cellSize * cellScale;
+                var cellH = _cellSize * (1f - ct * 0.65f);
+                var cx = origin.X + (x + 0.5f) * _cellSize;
+                var cellRect = new Rect2(cx - cellW * 0.5f, rowCenterY - cellH * 0.5f, cellW, cellH);
+                var cellColor = Colors.White.Lerp(fx.Accent, Math.Clamp(ct * 1.4f, 0f, 1f));
+                DrawRect(cellRect, cellColor with { A = (1f - ct) * 0.92f }, filled: true);
+            }
+
+            // 3. Horizontal light sweep beam expanding slightly past board edges
+            var beamW = boardW * (1f + 0.14f * t);
+            var beamH = Math.Max(1.5f, _cellSize * 0.42f * invT);
+            var beamRect = new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - beamH * 0.5f, beamW, beamH);
+            DrawRect(beamRect, fx.Accent with { A = invT * 0.78f }, filled: true);
+
+            var coreH = Math.Max(1.0f, beamH * 0.36f);
+            var coreRect = new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - coreH * 0.5f, beamW, coreH);
+            DrawRect(coreRect, Colors.White with { A = invT * 0.95f }, filled: true);
+
+            // 4. Left/right outward edge spark streaks
+            var sparkTravel = _cellSize * (0.35f + 1.15f * t);
+            var sparkLen = _cellSize * (0.48f * invT + 0.12f);
+            var sparkH = Math.Max(1.8f, _cellSize * 0.16f * invT);
+            var sparkColor = Colors.White.Lerp(fx.Accent, 0.45f) with { A = invT * 0.9f };
+            DrawRect(new Rect2(origin.X - sparkTravel - sparkLen, rowCenterY - sparkH * 0.5f, sparkLen, sparkH), sparkColor, filled: true);
+            DrawRect(new Rect2(origin.X + boardW + sparkTravel, rowCenterY - sparkH * 0.5f, sparkLen, sparkH), sparkColor, filled: true);
         }
     }
 

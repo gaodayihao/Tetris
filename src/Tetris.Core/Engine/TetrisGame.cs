@@ -433,7 +433,7 @@ public sealed class TetrisGame
         }
 
         var isLockOut = Board.LockPiece(Active);
-        var cleared = Board.ClearFullLines();
+        var cleared = Board.ClearFullLines(out var clearedRowMask);
         PiecesPlaced++;
 
         if (cleared == 0 && isLockOut)
@@ -528,7 +528,8 @@ public sealed class TetrisGame
             cancelled,
             outgoing,
             outgoingHole,
-            risen);
+            risen,
+            clearedRowMask);
 
         if (Mode == GameMode.Sprint40L && LinesCleared >= SprintTargetLines)
         {

@@ -79,8 +79,11 @@ public sealed class Board
         return allAboveVisible;
     }
 
-    public int ClearFullLines()
+    public int ClearFullLines() => ClearFullLines(out _);
+
+    public int ClearFullLines(out uint clearedRowMask)
     {
+        clearedRowMask = 0u;
         var writeRow = 0;
         var cleared = 0;
 
@@ -88,6 +91,11 @@ public sealed class Board
         {
             if (IsRowFull(readRow))
             {
+                if (readRow < 32)
+                {
+                    clearedRowMask |= 1u << readRow;
+                }
+
                 cleared++;
                 continue;
             }

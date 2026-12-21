@@ -190,7 +190,7 @@ public sealed partial class LayoutCustomizeOverlay : Control
         DrawDraggableBlock(leftRect, "左侧方向键\n(拖动移动)", ThemePalette.BorderAccent, _activeDrag == DragTarget.LeftPad, drawPadCross: true);
         DrawDraggableBlock(rightRect, "右侧功能键\n(拖动移动)", ThemePalette.AccentGold, _activeDrag == DragTarget.RightPad, drawPadCross: true);
         DrawDraggableBlock(oppRect, "对手视图 (1v1)\n(拖动移动)", ThemePalette.WarnOrange, _activeDrag == DragTarget.Opponent, drawPadCross: false);
-        DrawDraggableBlock(holdRect, "Hold / 分数区\n(拖动移动)", ThemePalette.CounterCyan, _activeDrag == DragTarget.TopLeft, drawPadCross: false);
+        DrawDraggableBlock(holdRect, "分数 / 信息区\n(拖动移动)", ThemePalette.CounterCyan, _activeDrag == DragTarget.TopLeft, drawPadCross: false);
 
         // Bottom hint
         var font = ThemeDB.FallbackFont;
@@ -368,7 +368,7 @@ public sealed partial class LayoutCustomizeOverlay : Control
     private Rect2 GetTopLeftRect(Vector2 size)
     {
         const float w = 232f;
-        const float h = 216f;
+        const float h = 124f;
         var left = Math.Clamp(24f + _settings.TopLeftOffsetX, 4f, size.X - w - 8f);
         var top = Math.Clamp(94f + _settings.TopLeftOffsetY, 90f, size.Y - h - 8f);
         return new Rect2(left, top, w, h);

@@ -876,6 +876,14 @@ public sealed partial class TSpinPracticeController : Control
         playRow.AddThemeConstantOverride("separation", 12);
         center.AddChild(playRow);
 
+        _holdPreview = new PiecePreviewControl
+        {
+            CustomMinimumSize = new Vector2(126f, 114f),
+            SizeFlagsVertical = SizeFlags.ShrinkBegin,
+        };
+        _holdPreview.Configure("HOLD", 22f);
+        playRow.AddChild(_holdPreview);
+
         _garbageGauge = new GarbageGauge { CustomMinimumSize = new Vector2(36f, 624f) };
         playRow.AddChild(_garbageGauge);
 
@@ -890,7 +898,7 @@ public sealed partial class TSpinPracticeController : Control
         _nextPreview.Configure("NEXT", 20f);
         playRow.AddChild(_nextPreview);
 
-        // Top-Left: Hold + Objective Card
+        // Top-Left: Objective Card
         _topLeft = new VBoxContainer
         {
             OffsetLeft = 24f,
@@ -899,14 +907,6 @@ public sealed partial class TSpinPracticeController : Control
         };
         _topLeft.AddThemeConstantOverride("separation", 10);
         playArea.AddChild(_topLeft);
-
-        _holdPreview = new PiecePreviewControl
-        {
-            CustomMinimumSize = new Vector2(130f, 114f),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-        };
-        _holdPreview.Configure("HOLD", 22f);
-        _topLeft.AddChild(_holdPreview);
 
         var objPanel = new PanelContainer { CustomMinimumSize = new Vector2(246f, 0f) };
         objPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 10));

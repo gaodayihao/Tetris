@@ -579,6 +579,15 @@ public sealed partial class SinglePlayerController : Control
         _playRow.AddThemeConstantOverride("separation", 12);
         center.AddChild(_playRow);
 
+        // Left of board (beside garbage gauge): HOLD preview, symmetrical with NEXT 1-4 on the right
+        _holdPreview = new PiecePreviewControl
+        {
+            CustomMinimumSize = new Vector2(126f, 114f),
+            SizeFlagsVertical = SizeFlags.ShrinkBegin,
+        };
+        _holdPreview.Configure("HOLD", 22f);
+        _playRow.AddChild(_holdPreview);
+
         // Garbage Gauge (R12)
         _garbageGauge = new GarbageGauge { CustomMinimumSize = new Vector2(36f, 624f) };
         _playRow.AddChild(_garbageGauge);
@@ -596,7 +605,7 @@ public sealed partial class SinglePlayerController : Control
         _nextPreview.Configure("NEXT 1-4", 20f);
         _playRow.AddChild(_nextPreview);
 
-        // Top-Left corner (above left D-pad): Hold + Collapsible Score Card (default collapsed)
+        // Top-Left corner (above left D-pad): Collapsible Score Card (default collapsed)
         _topLeft = new VBoxContainer
         {
             OffsetLeft = 24f,
@@ -605,14 +614,6 @@ public sealed partial class SinglePlayerController : Control
         };
         _topLeft.AddThemeConstantOverride("separation", 10);
         playArea.AddChild(_topLeft);
-
-        _holdPreview = new PiecePreviewControl
-        {
-            CustomMinimumSize = new Vector2(130f, 114f),
-            SizeFlagsHorizontal = SizeFlags.ShrinkBegin,
-        };
-        _holdPreview.Configure("HOLD", 22f);
-        _topLeft.AddChild(_holdPreview);
 
         _statsCard = new CollapsibleStatsCard { Name = "CollapsibleStatsCard" };
         _levelVal = _statsCard.AddDetailItem("LEVEL", "Lv.1", ThemePalette.CounterCyan);
