@@ -8,6 +8,7 @@ namespace Tetris.Godot.GameInput;
 /// </summary>
 public sealed class DasArrProcessor
 {
+    public const double HardDropDebounceSeconds = 0.20;
     private const int DefaultDasMs = 150;
     private const int DefaultArrMs = 33;
     private const int MaxInstantMoves = 10;
@@ -20,6 +21,7 @@ public sealed class DasArrProcessor
     private double _dasTimer;
     private double _arrTimer;
     private bool _dasCharged;
+    private double _hardDropCooldown;
 
     public int DasMs { get; set; } = DefaultDasMs;
     public int ArrMs { get; set; } = DefaultArrMs;
@@ -41,15 +43,26 @@ public sealed class DasArrProcessor
         switch (action)
         {
             case GameInputAction.MoveLeft:
+                if (pressed)
+                {
+                    _hardDropCooldown = 0.0;
+                }
+
                 UpdateHorizontalMask(ref _leftMask, bit, -1, pressed);
                 break;
             case GameInputAction.MoveRight:
+                if (pressed)
+                {
+                    _hardDropCooldown = 0.0;
+                }
+
                 UpdateHorizontalMask(ref _rightMask, bit, 1, pressed);
                 break;
             case GameInputAction.SoftDrop:
                 var wasHeld = _downMask != 0;
                 if (pressed)
                 {
+                    _hardDropCooldown = 0.0;
                     _downMask |= bit;
                     if (!wasHeld)
                     {
@@ -63,10 +76,24 @@ public sealed class DasArrProcessor
 
                 break;
             case GameInputAction.HardDrop:
+                if (pressed && _hardDropCooldown <= 0.0)
+                {
+                    _hardDropCooldown = HardDropDebounceSeconds;
+                    DiscreteActionTriggered?.Invoke(GameInputAction.HardDrop);
+                }
+
+                break;
             case GameInputAction.RotateCcw:
             case GameInputAction.RotateCw:
             case GameInputAction.Rotate180:
             case GameInputAction.Hold:
+                if (pressed)
+                {
+                    _hardDropCooldown = 0.0;
+                    DiscreteActionTriggered?.Invoke(action);
+                }
+
+                break;
             case GameInputAction.Pause:
             case GameInputAction.Restart:
                 if (pressed)
@@ -106,10 +133,16 @@ public sealed class DasArrProcessor
         _dasTimer = 0;
         _arrTimer = 0;
         _dasCharged = false;
+        _hardDropCooldown = 0.0;
     }
 
     public void Update(double delta)
     {
+        if (_hardDropCooldown > 0.0)
+        {
+            _hardDropCooldown = Math.Max(0.0, _hardDropCooldown - delta);
+        }
+
         if (_heldDir == 0 || TryMoveHorizontal is null)
         {
             return;
