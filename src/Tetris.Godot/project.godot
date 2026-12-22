@@ -12,6 +12,7 @@ config_version=5
 
 config/name="Tetris"
 config/version="0.1.0"
+config/icon="res://icon.png"
 run/main_scene="res://Scenes/Startup.tscn"
 config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 
