@@ -49,6 +49,7 @@ public sealed class TSpinPracticeSession
         }
 
         Game.PieceLocked += OnPieceLocked;
+        Game.GameEnded += OnGameEnded;
     }
 
     public TSpinLevelDefinition Level { get; }
@@ -164,6 +165,19 @@ public sealed class TSpinPracticeSession
             FailureReason = BuildFailureReason(result);
             Failed?.Invoke(FailureReason);
         }
+    }
+
+    private void OnGameEnded(GameEndReason reason)
+    {
+        _ = reason;
+        if (IsCompleted || IsFailed)
+        {
+            return;
+        }
+
+        IsFailed = true;
+        FailureReason = "方块溢出顶端，未完成本关目标";
+        Failed?.Invoke(FailureReason);
     }
 
     private bool CheckLevelGoal(in ClearResult result)

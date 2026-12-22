@@ -31,6 +31,7 @@ public sealed class TetrisGame
     private bool _lastRotationWas90;
     private int _lastKickIndex;
     private bool _b2bActive;
+    private bool _gameEndedRaised;
 
     public TetrisGame(
         GameMode mode,
@@ -49,7 +50,7 @@ public sealed class TetrisGame
         Combo = -1;
 
         RefillNextQueue();
-        SpawnNextPiece();
+        SpawnNextPiece(raiseGameEndedImmediately: false);
     }
 
     public GameMode Mode { get; }
@@ -82,6 +83,7 @@ public sealed class TetrisGame
     public double LockTimer => _lockTimer;
 
     public event Action<ClearResult>? PieceLocked;
+    public event Action<GameEndReason>? GameEnded;
 
     public PieceType GetNext(int index)
     {
@@ -274,13 +276,13 @@ public sealed class TetrisGame
         if (HoldPiece is null)
         {
             HoldPiece = currentType;
-            SpawnNextPiece();
+            SpawnNextPiece(raiseGameEndedImmediately: true);
         }
         else
         {
             var swapType = HoldPiece.Value;
             HoldPiece = currentType;
-            SpawnPiece(swapType);
+            SpawnPiece(swapType, raiseGameEndedImmediately: true);
         }
 
         return true;
@@ -439,8 +441,9 @@ public sealed class TetrisGame
         if (cleared == 0 && isLockOut)
         {
             LastClear = new ClearResult(0, tSpin, false, -1, false, 0, 0, 0, 0, -1, 0);
-            EndGame(GameEndReason.LockOut);
+            MarkGameOver(GameEndReason.LockOut);
             PieceLocked?.Invoke(LastClear);
+            RaiseGameEndedIfNeeded();
             return;
         }
 
@@ -511,8 +514,9 @@ public sealed class TetrisGame
             if (overflowed)
             {
                 LastClear = new ClearResult(0, tSpin, applyB2B, Combo, false, scoreDelta, 0, 0, 0, -1, risen);
-                EndGame(GameEndReason.GarbageOverflow);
+                MarkGameOver(GameEndReason.GarbageOverflow);
                 PieceLocked?.Invoke(LastClear);
+                RaiseGameEndedIfNeeded();
                 return;
             }
         }
@@ -533,8 +537,9 @@ public sealed class TetrisGame
 
         if (Mode == GameMode.Sprint40L && LinesCleared >= SprintTargetLines)
         {
-            EndGame(GameEndReason.SprintCompleted);
+            MarkGameOver(GameEndReason.SprintCompleted);
             PieceLocked?.Invoke(LastClear);
+            RaiseGameEndedIfNeeded();
             return;
         }
 
@@ -546,19 +551,20 @@ public sealed class TetrisGame
         _lastRotationWas90 = false;
         _lastKickIndex = 0;
 
-        SpawnNextPiece();
+        SpawnNextPiece(raiseGameEndedImmediately: false);
         PieceLocked?.Invoke(LastClear);
+        RaiseGameEndedIfNeeded();
     }
 
-    private void SpawnNextPiece()
+    private void SpawnNextPiece(bool raiseGameEndedImmediately)
     {
         RefillNextQueue();
         var nextType = _nextQueue.Dequeue();
         RefillNextQueue();
-        SpawnPiece(nextType);
+        SpawnPiece(nextType, raiseGameEndedImmediately);
     }
 
-    private void SpawnPiece(PieceType type)
+    private void SpawnPiece(PieceType type, bool raiseGameEndedImmediately)
     {
         Active = TetrominoData.GetSpawnPiece(type);
         _minYReached = Active.Y;
@@ -568,7 +574,11 @@ public sealed class TetrisGame
 
         if (!Board.CanPlace(Active))
         {
-            EndGame(GameEndReason.BlockOut);
+            MarkGameOver(GameEndReason.BlockOut);
+            if (raiseGameEndedImmediately)
+            {
+                RaiseGameEndedIfNeeded();
+            }
         }
     }
 
@@ -580,9 +590,25 @@ public sealed class TetrisGame
         }
     }
 
-    private void EndGame(GameEndReason reason)
+    private void MarkGameOver(GameEndReason reason)
     {
+        if (IsGameOver)
+        {
+            return;
+        }
+
         IsGameOver = true;
         EndReason = reason;
+    }
+
+    private void RaiseGameEndedIfNeeded()
+    {
+        if (!IsGameOver || _gameEndedRaised)
+        {
+            return;
+        }
+
+        _gameEndedRaised = true;
+        GameEnded?.Invoke(EndReason);
     }
 }

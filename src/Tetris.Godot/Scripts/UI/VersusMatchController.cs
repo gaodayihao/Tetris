@@ -183,8 +183,18 @@ public sealed partial class VersusMatchController : Control
             return;
         }
 
-        if (_resultVisible || _game.IsGameOver)
+        if (_resultVisible)
         {
+            return;
+        }
+
+        if (_game.IsGameOver)
+        {
+            if (!_localTopOutSent)
+            {
+                HandleLocalGameOver();
+            }
+
             return;
         }
 
@@ -233,6 +243,7 @@ public sealed partial class VersusMatchController : Control
             garbageSeed: SeedHelper.CreateSeed(),
             comboTimeoutSeconds: comboTimeoutSec);
         _game.PieceLocked += OnPieceLocked;
+        _game.GameEnded += OnGameEnded;
 
         _boardRenderer.BindGame(_game);
         _opponentBoard.ResetBoard();
@@ -293,6 +304,7 @@ public sealed partial class VersusMatchController : Control
                 if (_game.TryHold())
                 {
                     _audio.PlaySfx(SfxKind.Hold);
+                    RefreshHud();
                     SendSnapshotNow();
                 }
 
@@ -359,16 +371,30 @@ public sealed partial class VersusMatchController : Control
 
         _session.UpdateLocalScoreCache(_game.Score, _game.LinesCleared);
         SendSnapshotNow();
+    }
 
-        if (_game.IsGameOver && !_localTopOutSent)
+    private void OnGameEnded(GameEndReason reason)
+    {
+        _ = reason;
+        HandleLocalGameOver();
+    }
+
+    private void HandleLocalGameOver()
+    {
+        if (_game is null || _localTopOutSent)
         {
-            _localTopOutSent = true;
-            _audio.StopBgm();
-            _audio.PlaySfx(SfxKind.GameOver);
-            SyncInputEnabled();
-            var elapsedMs = (int)Math.Round(_game.ElapsedSeconds * 1000.0);
-            _session.NotifyLocalTopOut(_game.Score, _game.LinesCleared, elapsedMs);
+            return;
         }
+
+        _localTopOutSent = true;
+        _session.UpdateLocalScoreCache(_game.Score, _game.LinesCleared);
+        RefreshHud();
+        SendSnapshotNow();
+        _audio.StopBgm();
+        _audio.PlaySfx(SfxKind.GameOver);
+        SyncInputEnabled();
+        var elapsedMs = (int)Math.Round(_game.ElapsedSeconds * 1000.0);
+        _session.NotifyLocalTopOut(_game.Score, _game.LinesCleared, elapsedMs);
     }
 
     private void OnOpponentSnapshot(BoardSnapshotMessage snapshot)

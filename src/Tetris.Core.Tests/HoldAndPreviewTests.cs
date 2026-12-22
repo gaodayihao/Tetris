@@ -69,4 +69,26 @@ public sealed class HoldAndPreviewTests
         game.Board.SetCell(4, 20, CellKind.Garbage);
         Assert.True(game.IsNextSpawnBlocked());
     }
+
+    [Fact]
+    public void HoldBlockOutFiresGameEndedEvent()
+    {
+        // Active O spawns at (4,20..5,21), leaving (3,20) free. Next is L, which uses (3,20).
+        var gen = new FixedPieceGenerator(PieceType.O, PieceType.L);
+        var game = new TetrisGame(GameMode.Versus, 1u, customGenerator: gen);
+
+        // Lock a cell at (3,20) — matches the scenario where a T cell sits at the edge of the spawn zone.
+        game.Board.SetCell(3, 20, CellKind.T);
+
+        var pieceLockedCount = 0;
+        var endedReasons = new List<GameEndReason>();
+        game.PieceLocked += _ => pieceLockedCount++;
+        game.GameEnded += reason => endedReasons.Add(reason);
+
+        Assert.True(game.TryHold());
+        Assert.True(game.IsGameOver);
+        Assert.Equal(GameEndReason.BlockOut, game.EndReason);
+        Assert.Equal(0, pieceLockedCount);
+        Assert.Equal([GameEndReason.BlockOut], endedReasons);
+    }
 }

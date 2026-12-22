@@ -336,6 +336,42 @@ public sealed class TSpinPracticeCatalogTests
     }
 
     [Fact]
+    public void HoldBlockOutFailsPracticeSession()
+    {
+        var level = new TSpinLevelDefinition(
+            LevelNumber: 99,
+            Title: "Hold BlockOut",
+            Category: "Test",
+            ObjectiveText: "Test",
+            HintText: "Test",
+            BoardTopDown: [],
+            PieceQueue: [PieceType.O, PieceType.L],
+            AllowHold: true,
+            InitialPendingGarbage: 0,
+            GoalKind: TSpinGoalKind.AnyTSpinClear,
+            RequiredLines: 1);
+
+        var session = new TSpinPracticeSession(level);
+        session.Game.Board.SetCell(3, 20, CellKind.T);
+
+        string? failedReason = null;
+        var failedCount = 0;
+        session.Failed += reason =>
+        {
+            failedCount++;
+            failedReason = reason;
+        };
+
+        Assert.True(session.TryHold());
+        Assert.True(session.Game.IsGameOver);
+        Assert.Equal(GameEndReason.BlockOut, session.Game.EndReason);
+        Assert.True(session.IsFailed);
+        Assert.False(session.IsCompleted);
+        Assert.Equal(1, failedCount);
+        Assert.False(string.IsNullOrWhiteSpace(failedReason));
+    }
+
+    [Fact]
     public void All40Levels_BuiltInSolutionDemo_CompletesEveryLevel()
     {
         string[] forbidden = ["\uFF08", "\uFF09", "\uFF1A"];

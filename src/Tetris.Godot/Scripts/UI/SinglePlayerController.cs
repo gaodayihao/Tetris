@@ -153,8 +153,19 @@ public sealed partial class SinglePlayerController : Control
 
     private void OnGameplayAction(GameInputAction action)
     {
-        if (_paused || _resultShown || _settingsPanel.Visible || _game.IsGameOver)
+        if (_paused || _resultShown || _settingsPanel.Visible)
         {
+            return;
+        }
+
+        if (_game.IsGameOver)
+        {
+            if (!_resultShown)
+            {
+                RefreshHud();
+                ShowResult();
+            }
+
             return;
         }
 
@@ -176,15 +187,31 @@ public sealed partial class SinglePlayerController : Control
                 if (_game.TryRotate180()) _audio.PlaySfx(SfxKind.Rotate);
                 break;
             case GameInputAction.Hold:
-                if (_game.TryHold()) _audio.PlaySfx(SfxKind.Hold);
+                if (_game.TryHold())
+                {
+                    _audio.PlaySfx(SfxKind.Hold);
+                    RefreshHud();
+                }
+
                 break;
         }
     }
 
     public override void _Process(double delta)
     {
-        if (_paused || _resultShown || _settingsPanel.Visible || _game.IsGameOver)
+        if (_paused || _resultShown || _settingsPanel.Visible)
         {
+            return;
+        }
+
+        if (_game.IsGameOver)
+        {
+            if (!_resultShown)
+            {
+                RefreshHud();
+                ShowResult();
+            }
+
             return;
         }
 
@@ -222,6 +249,7 @@ public sealed partial class SinglePlayerController : Control
         _game = new TetrisGame(mode, 1u, customGenerator: generator);
         setupBoard(_game.Board);
         _game.PieceLocked += OnPieceLocked;
+        _game.GameEnded += OnGameEnded;
 
         _boardRenderer.BindGame(_game);
         _garbageGauge.UpdateFromQueue(_game.Garbage);
@@ -242,6 +270,7 @@ public sealed partial class SinglePlayerController : Control
 
         _game = new TetrisGame(mode, SeedHelper.CreateSeed());
         _game.PieceLocked += OnPieceLocked;
+        _game.GameEnded += OnGameEnded;
 
         _boardRenderer.BindGame(_game);
         _garbageGauge.UpdateFromQueue(_game.Garbage);
@@ -311,9 +340,14 @@ public sealed partial class SinglePlayerController : Control
         {
             _audio.PlayCombo(result.Combo);
         }
+    }
 
-        if (_game.IsGameOver && !_resultShown)
+    private void OnGameEnded(GameEndReason reason)
+    {
+        _ = reason;
+        if (!_resultShown)
         {
+            RefreshHud();
             ShowResult();
         }
     }

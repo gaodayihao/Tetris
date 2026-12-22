@@ -159,4 +159,39 @@ public sealed class LockDelayAndTopOutTests
         var dropped = startY - game.Active.Y;
         Assert.InRange(dropped, 0, 1);
     }
+
+    [Fact]
+    public void LockInducedGameOverFiresPieceLockedBeforeGameEnded()
+    {
+        // Case 1: BlockOut after lock
+        var blockOutGame = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.T));
+        var blockOutEvents = new List<string>();
+        blockOutGame.PieceLocked += _ => blockOutEvents.Add("PieceLocked");
+        blockOutGame.GameEnded += reason => blockOutEvents.Add($"GameEnded:{reason}");
+
+        Assert.True(blockOutGame.TryMoveHorizontal(-3));
+        blockOutGame.Board.SetCell(4, 20, CellKind.Garbage);
+        blockOutGame.HardDrop();
+
+        Assert.True(blockOutGame.IsGameOver);
+        Assert.Equal(GameEndReason.BlockOut, blockOutGame.EndReason);
+        Assert.Equal(["PieceLocked", "GameEnded:BlockOut"], blockOutEvents);
+
+        // Case 2: LockOut
+        var lockOutGame = new TetrisGame(GameMode.Marathon, 1u, customGenerator: new FixedPieceGenerator(PieceType.O));
+        var lockOutEvents = new List<string>();
+        lockOutGame.PieceLocked += _ => lockOutEvents.Add("PieceLocked");
+        lockOutGame.GameEnded += reason => lockOutEvents.Add($"GameEnded:{reason}");
+
+        for (var x = 0; x < 6; x++)
+        {
+            lockOutGame.Board.SetCell(x, 19, CellKind.Garbage);
+        }
+
+        lockOutGame.HardDrop();
+
+        Assert.True(lockOutGame.IsGameOver);
+        Assert.Equal(GameEndReason.LockOut, lockOutGame.EndReason);
+        Assert.Equal(["PieceLocked", "GameEnded:LockOut"], lockOutEvents);
+    }
 }
