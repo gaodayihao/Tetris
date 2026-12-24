@@ -324,10 +324,10 @@ Godot 窗口拉伸模式统一为 `canvas_items` + `expand`，PC 与 Android 均
   - PC 无手柄默认隐藏虚拟按键，但设置菜单提供调试开关“强制显示虚拟按键”便于桌面端验收触控布局。
 - 默认手柄键位映射（Xbox / Android 通用布局）：
   - 十字键 / 左摇杆（死区 `0.5`）：左 / 右 / 下（Soft Drop）/ 上（Hard Drop）。
-  - `A`（South）或 `X`（West）：逆时针旋转（CCW）。
-  - `B`（East）：顺时针旋转（CW）。
-  - `Y`（North）：180° 旋转。
-  - `LB / RB / LT / RT`：暂存（Hold）。
+  - `A`（South，下）：逆时针旋转（CCW）。
+  - `B`（East，右）：顺时针旋转（CW）。
+  - `X`（West，左）：180° 旋转。
+  - `Y`（North，上）或 `LB / RB / LT / RT`：暂存（Hold）。
   - `Start`：暂停 / 菜单。
 
 ### 6.4 键盘默认键位与 DAS/ARR/SDF 参数

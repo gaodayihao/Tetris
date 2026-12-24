@@ -217,15 +217,15 @@ public sealed partial class UnifiedInputController : Node
                 DasArr.SetActionHeld(InputSource.GamepadDpad, GameInputAction.HardDrop, joyBtn.Pressed);
                 break;
             case JoyButton.A:
-            case JoyButton.X:
                 DasArr.SetActionHeld(InputSource.GamepadDpad, GameInputAction.RotateCcw, joyBtn.Pressed);
                 break;
             case JoyButton.B:
                 DasArr.SetActionHeld(InputSource.GamepadDpad, GameInputAction.RotateCw, joyBtn.Pressed);
                 break;
-            case JoyButton.Y:
+            case JoyButton.X:
                 DasArr.SetActionHeld(InputSource.GamepadDpad, GameInputAction.Rotate180, joyBtn.Pressed);
                 break;
+            case JoyButton.Y:
             case JoyButton.LeftShoulder:
             case JoyButton.RightShoulder:
                 DasArr.SetActionHeld(InputSource.GamepadDpad, GameInputAction.Hold, joyBtn.Pressed);
