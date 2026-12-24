@@ -17,6 +17,7 @@ public sealed partial class BoardRenderer : Control
     private readonly List<DropTrail> _trails = new();
     private readonly List<RowClearEffect> _rowClears = new();
     private readonly List<ClearParticle> _particles = new();
+    private readonly CellKind[,] _lastGrid = new CellKind[Board.Width, Board.VisibleHeight];
     private uint _vfxRng = 0x9E3779B9u;
 
     private TetrisGame? _game;
@@ -48,6 +49,7 @@ public sealed partial class BoardRenderer : Control
         public float Elapsed;
         public float Duration;
         public bool IsStar;
+        public bool IsBubble;
     }
 
     private sealed class DropTrail
@@ -62,8 +64,11 @@ public sealed partial class BoardRenderer : Control
     {
         public int RowY;
         public Color Accent;
+        public CellKind[] CellKinds = new CellKind[Board.Width];
+        public int LinesCleared;
+        public bool IsSpecial;
         public float Elapsed;
-        public float Duration = 0.28f;
+        public float Duration = 0.30f;
     }
 
     public override void _Ready()
@@ -78,6 +83,7 @@ public sealed partial class BoardRenderer : Control
         _trails.Clear();
         _rowClears.Clear();
         _particles.Clear();
+        Array.Clear(_lastGrid);
         _clearFlashTimer = 0f;
         _hitFlashTimer = 0f;
         _shakeTimer = 0f;
@@ -94,12 +100,18 @@ public sealed partial class BoardRenderer : Control
 
         var origin = GetBoardOrigin();
         var offsets = TetrominoData.GetCells(pieceBeforeDrop.Type, pieceBeforeDrop.Rotation);
+        var droppedKind = (CellKind)pieceBeforeDrop.Type;
         var rects = new Rect2[offsets.Length];
         for (var i = 0; i < offsets.Length; i++)
         {
             var x = pieceBeforeDrop.X + offsets[i].X;
             var startY = pieceBeforeDrop.Y + offsets[i].Y;
             var endY = ghostY + offsets[i].Y;
+            if (x >= 0 && x < Board.Width && endY >= 0 && endY < Board.VisibleHeight)
+            {
+                _lastGrid[x, endY] = droppedKind;
+            }
+
             var topRowScreen = Math.Min(Board.VisibleHeight - 1 - startY, Board.VisibleHeight - 1 - endY);
             var botRowScreen = Math.Max(Board.VisibleHeight - 1 - startY, Board.VisibleHeight - 1 - endY);
             var top = origin.Y + Math.Max(0, topRowScreen) * _cellSize;
@@ -122,31 +134,42 @@ public sealed partial class BoardRenderer : Control
     {
         if (result.LinesCleared > 0)
         {
-            _clearFlashTimer = 0.14f;
+            var isSpecial = result.IsPerfectClear || result.TSpin != TSpinKind.None || result.LinesCleared >= 4;
+            _clearFlashTimer = isSpecial ? 0.16f : 0.08f;
             if (result.ClearedRowMask != 0u)
             {
                 var accent = result.IsPerfectClear
                     ? ThemePalette.AccentGold
                     : result.TSpin != TSpinKind.None
-                        ? ThemePalette.GetPieceColor(PieceType.T).Lightened(0.3f)
+                        ? ThemePalette.GetPieceColor(PieceType.T).Lightened(0.32f)
                         : result.LinesCleared >= 4
-                            ? ThemePalette.GetPieceColor(PieceType.I).Lightened(0.25f)
-                            : ThemePalette.CounterCyan.Lightened(0.2f);
+                            ? ThemePalette.GetPieceColor(PieceType.I).Lightened(0.28f)
+                            : ThemePalette.CounterCyan.Lightened(0.18f);
 
                 for (var y = 0; y < Board.VisibleHeight; y++)
                 {
                     if ((result.ClearedRowMask & (1u << y)) != 0u)
                     {
+                        var rowKinds = new CellKind[Board.Width];
+                        for (var x = 0; x < Board.Width; x++)
+                        {
+                            rowKinds[x] = _lastGrid[x, y];
+                        }
+
                         _rowClears.Add(new RowClearEffect
                         {
                             RowY = y,
                             Accent = accent,
+                            CellKinds = rowKinds,
+                            LinesCleared = result.LinesCleared,
+                            IsSpecial = isSpecial,
+                            Duration = isSpecial ? 0.34f : 0.30f,
                         });
 
                         if (!ArcadeTheme.SimpleEffectsMode)
                         {
-                            var count = result.IsPerfectClear ? 22 : result.TSpin != TSpinKind.None ? 16 : result.LinesCleared >= 4 ? 14 : 9;
-                            SpawnRowParticles(y, accent, count, result.IsPerfectClear || result.TSpin != TSpinKind.None || result.LinesCleared >= 4);
+                            var count = result.IsPerfectClear ? 24 : result.TSpin != TSpinKind.None ? 18 : result.LinesCleared >= 4 ? 18 : result.LinesCleared >= 2 ? 13 : 10;
+                            SpawnRowParticles(y, rowKinds, accent, count, isSpecial, result.LinesCleared >= 2);
                         }
                     }
                 }
@@ -357,12 +380,13 @@ public sealed partial class BoardRenderer : Control
                 }
             }
 
-            // Locked cells (visible rows 0..19)
+            // Locked cells (visible rows 0..19) — also cache into _lastGrid for true-color jelly clear VFX
             for (var y = 0; y < Board.VisibleHeight; y++)
             {
                 for (var x = 0; x < Board.Width; x++)
                 {
                     var cell = _game.Board.GetCell(x, y);
+                    _lastGrid[x, y] = cell;
                     if (cell == CellKind.Empty)
                     {
                         continue;
@@ -471,7 +495,7 @@ public sealed partial class BoardRenderer : Control
         return (x & 0x00FFFFFFu) / 16777215f;
     }
 
-    private void SpawnRowParticles(int rowY, Color accent, int count, bool includeStars)
+    private void SpawnRowParticles(int rowY, CellKind[] rowKinds, Color accent, int count, bool isSpecial, bool boostMultiLine)
     {
         var origin = GetBoardOrigin();
         var screenRow = Board.VisibleHeight - 1 - rowY;
@@ -480,23 +504,38 @@ public sealed partial class BoardRenderer : Control
 
         for (var i = 0; i < count; i++)
         {
-            var px = origin.X + NextRand() * boardW;
-            var vx = (px - (origin.X + boardW * 0.5f)) * (1.2f + NextRand() * 1.4f) + (NextRand() - 0.5f) * 140f;
-            var vy = -120f - NextRand() * 240f;
+            var colIdx = (int)(NextRand() * Board.Width);
+            colIdx = Math.Clamp(colIdx, 0, Board.Width - 1);
+            var cellKind = rowKinds[colIdx];
+            var cellColor = cellKind != CellKind.Empty ? ThemePalette.GetCellColor(cellKind).Lightened(0.18f) : accent;
+
+            var px = origin.X + (colIdx + NextRand()) * _cellSize;
+            var spread = isSpecial ? 1.55f : (boostMultiLine ? 1.25f : 1.0f);
+            var vx = (px - (origin.X + boardW * 0.5f)) * (1.15f + NextRand() * 1.15f) * spread + (NextRand() - 0.5f) * 120f;
+            var vy = (-110f - NextRand() * (isSpecial ? 260f : 190f));
+
             var mix = NextRand();
-            var col = mix > 0.72f
+            var col = isSpecial && mix > 0.62f
                 ? ThemePalette.AccentGold
-                : mix > 0.45f
+                : mix > 0.72f
                     ? Colors.White
-                    : accent;
+                    : boostMultiLine && mix > 0.55f
+                        ? ThemePalette.CounterCyan.Lightened(0.25f)
+                        : cellColor;
+
+            var typeRoll = NextRand();
+            var isStar = isSpecial ? typeRoll > 0.34f : typeRoll > 0.56f;
+            var isBubble = !isStar && typeRoll > 0.16f;
+
             _particles.Add(new ClearParticle
             {
-                Pos = new Vector2(px, y + (NextRand() - 0.5f) * _cellSize * 0.6f),
+                Pos = new Vector2(px, y + (NextRand() - 0.5f) * _cellSize * 0.65f),
                 Vel = new Vector2(vx, vy),
                 Color = col,
-                Size = 4f + NextRand() * 5.5f,
-                Duration = 0.42f + NextRand() * 0.36f,
-                IsStar = includeStars && NextRand() > 0.45f,
+                Size = (isSpecial ? 5.2f : 4.2f) + NextRand() * (isSpecial ? 5.5f : 3.8f),
+                Duration = (isSpecial ? 0.46f : 0.36f) + NextRand() * 0.28f,
+                IsStar = isStar,
+                IsBubble = isBubble,
             });
         }
     }
@@ -508,24 +547,32 @@ public sealed partial class BoardRenderer : Control
             var p = _particles[i];
             var t = Math.Clamp(p.Elapsed / p.Duration, 0f, 1f);
             var alpha = (1f - t) * (1f - t);
-            var s = p.Size * (1f - t * 0.45f);
+            var s = p.Size * (1f - t * 0.42f);
             var col = p.Color with { A = alpha };
 
             if (p.IsStar)
             {
-                // Crisp 4-point diamond star
+                // Crisp 4-point diamond star with bright white core glow
                 var pts = new[]
                 {
-                    p.Pos + new Vector2(0f, -s * 1.4f),
-                    p.Pos + new Vector2(s * 0.42f, -s * 0.42f),
-                    p.Pos + new Vector2(s * 1.4f, 0f),
-                    p.Pos + new Vector2(s * 0.42f, s * 0.42f),
-                    p.Pos + new Vector2(0f, s * 1.4f),
-                    p.Pos + new Vector2(-s * 0.42f, s * 0.42f),
-                    p.Pos + new Vector2(-s * 1.4f, 0f),
-                    p.Pos + new Vector2(-s * 0.42f, -s * 0.42f),
+                    p.Pos + new Vector2(0f, -s * 1.45f),
+                    p.Pos + new Vector2(s * 0.40f, -s * 0.40f),
+                    p.Pos + new Vector2(s * 1.45f, 0f),
+                    p.Pos + new Vector2(s * 0.40f, s * 0.40f),
+                    p.Pos + new Vector2(0f, s * 1.45f),
+                    p.Pos + new Vector2(-s * 0.40f, s * 0.40f),
+                    p.Pos + new Vector2(-s * 1.45f, 0f),
+                    p.Pos + new Vector2(-s * 0.40f, -s * 0.40f),
                 };
                 DrawColoredPolygon(pts, col);
+                DrawCircle(p.Pos, Math.Max(1.2f, s * 0.32f), Colors.White with { A = alpha * 0.9f });
+            }
+            else if (p.IsBubble)
+            {
+                // Glossy candy bubble dot with rim highlight
+                DrawCircle(p.Pos, s * 0.72f, col with { A = alpha * 0.38f });
+                DrawArc(p.Pos, s * 0.72f, 0f, Mathf.Tau, 14, col, Math.Max(1.2f, s * 0.20f), antialiased: true);
+                DrawCircle(p.Pos + new Vector2(-s * 0.22f, -s * 0.22f), Math.Max(0.8f, s * 0.18f), Colors.White with { A = alpha * 0.85f });
             }
             else
             {
@@ -541,6 +588,9 @@ public sealed partial class BoardRenderer : Control
             return;
         }
 
+        var violetGlow = Color.Color8(178, 76, 255);
+        var simple = ArcadeTheme.SimpleEffectsMode;
+
         for (var i = 0; i < _rowClears.Count; i++)
         {
             var fx = _rowClears[i];
@@ -550,52 +600,107 @@ public sealed partial class BoardRenderer : Control
             var rowY = origin.Y + screenRow * _cellSize;
             var rowCenterY = rowY + _cellSize * 0.5f;
             var rowCenterX = origin.X + boardW * 0.5f;
+            var multiBoost = fx.IsSpecial ? 1.28f : (fx.LinesCleared >= 2 ? 1.12f : 1.0f);
 
-            // 1. Initial white-hot full-row flash
-            if (t < 0.35f)
+            // 1. Soft white-hot pop flash across the cleared row
+            if (t < 0.28f)
             {
-                var flashAlpha = (1f - t / 0.35f) * 0.68f;
-                var flashRect = new Rect2(origin.X, rowY, boardW, _cellSize);
-                DrawRect(flashRect, Colors.White with { A = flashAlpha }, filled: true);
+                var flashAlpha = (1f - t / 0.28f) * (fx.IsSpecial ? 0.62f : 0.42f);
+                DrawRect(new Rect2(origin.X, rowY, boardW, _cellSize), Colors.White with { A = flashAlpha }, filled: true);
             }
 
-            // 2. Center-outward 10-cell dissolve
+            // 2. Per-cell true-color jelly pop-expand + flash + glossy ring burst
             for (var x = 0; x < Board.Width; x++)
             {
                 var distFromCenter = MathF.Abs(x - 4.5f) / 4.5f;
-                var ct = Math.Clamp((t - distFromCenter * 0.22f) / 0.78f, 0f, 1f);
+                var ct = Math.Clamp((t - distFromCenter * 0.14f) / 0.86f, 0f, 1f);
                 if (ct >= 1f)
                 {
                     continue;
                 }
 
-                var cellScale = 1f - ct * 0.85f;
-                var cellW = _cellSize * cellScale;
-                var cellH = _cellSize * (1f - ct * 0.65f);
+                var kind = fx.CellKinds[x];
+                var baseCol = kind != CellKind.Empty ? ThemePalette.GetCellColor(kind) : fx.Accent;
+                // Elastic pop: inflate briefly to 1.18x during first 25%, then snap-shrink cleanly
+                var scale = ct < 0.25f
+                    ? 1.0f + (ct / 0.25f) * 0.18f
+                    : Math.Max(0.08f, 1.18f * (1f - (ct - 0.25f) / 0.75f));
+
                 var cx = origin.X + (x + 0.5f) * _cellSize;
+                var cellW = _cellSize * scale;
+                var cellH = _cellSize * scale;
                 var cellRect = new Rect2(cx - cellW * 0.5f, rowCenterY - cellH * 0.5f, cellW, cellH);
-                var cellColor = Colors.White.Lerp(fx.Accent, Math.Clamp(ct * 1.4f, 0f, 1f));
-                DrawRect(cellRect, cellColor with { A = (1f - ct) * 0.92f }, filled: true);
+
+                var alpha = ct < 0.25f ? 0.96f : (1f - (ct - 0.25f) / 0.75f) * 0.92f;
+                var whiteMix = ct < 0.22f ? (1f - ct / 0.22f) * 0.72f : 0f;
+                var jellyCol = baseCol.Lerp(Colors.White, whiteMix);
+
+                // Rounded pop pill matching jelly block silhouette
+                var cellStyle = new StyleBoxFlat
+                {
+                    BgColor = jellyCol with { A = alpha },
+                    CornerRadiusTopLeft = (int)MathF.Max(3f, cellW * 0.24f),
+                    CornerRadiusTopRight = (int)MathF.Max(3f, cellW * 0.24f),
+                    CornerRadiusBottomLeft = (int)MathF.Max(3f, cellW * 0.24f),
+                    CornerRadiusBottomRight = (int)MathF.Max(3f, cellW * 0.24f),
+                };
+                DrawStyleBox(cellStyle, cellRect);
+
+                // Top glossy white highlight inside popping jelly cell
+                if (cellW > 8f)
+                {
+                    var hiRect = new Rect2(cellRect.Position.X + cellW * 0.16f, cellRect.Position.Y + cellH * 0.14f, cellW * 0.68f, cellH * 0.22f);
+                    DrawRect(hiRect, Colors.White with { A = alpha * 0.55f }, filled: true);
+                }
+
+                // Expanding translucent same-color candy bubble ring
+                if (!simple)
+                {
+                    var ringR = _cellSize * (0.42f + ct * 0.55f);
+                    var ringA = (1f - ct) * (fx.IsSpecial ? 0.68f : 0.48f);
+                    DrawArc(new Vector2(cx, rowCenterY), ringR, 0f, Mathf.Tau, 16, baseCol.Lightened(0.28f) with { A = ringA }, Math.Max(1.4f, _cellSize * 0.08f * (1f - ct)), antialiased: true);
+                }
             }
 
-            // 3. Horizontal light sweep beam expanding slightly past board edges
-            var beamW = boardW * (1f + 0.14f * t);
-            var beamH = Math.Max(1.5f, _cellSize * 0.42f * invT);
-            var beamRect = new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - beamH * 0.5f, beamW, beamH);
-            DrawRect(beamRect, fx.Accent with { A = invT * 0.78f }, filled: true);
+            // 3. Electric cyan-to-violet arcade dual-layer sweep beam + white core
+            var beamW = boardW * (1f + 0.14f * t * multiBoost);
+            var outerH = Math.Max(3f, _cellSize * 0.62f * invT * multiBoost);
+            var outerCol = (fx.IsSpecial ? ThemePalette.AccentGold : violetGlow) with { A = invT * (fx.IsSpecial ? 0.58f : 0.46f) };
+            DrawRect(new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - outerH * 0.5f, beamW, outerH), outerCol, filled: true);
 
-            var coreH = Math.Max(1.0f, beamH * 0.36f);
-            var coreRect = new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - coreH * 0.5f, beamW, coreH);
-            DrawRect(coreRect, Colors.White with { A = invT * 0.95f }, filled: true);
+            var midH = Math.Max(2f, outerH * 0.56f);
+            var midCol = fx.Accent with { A = invT * 0.78f };
+            DrawRect(new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - midH * 0.5f, beamW, midH), midCol, filled: true);
 
-            // 4. Left/right outward edge spark streaks
-            var sparkTravel = _cellSize * (0.35f + 1.15f * t);
-            var sparkLen = _cellSize * (0.48f * invT + 0.12f);
-            var sparkH = Math.Max(1.8f, _cellSize * 0.16f * invT);
-            var sparkColor = Colors.White.Lerp(fx.Accent, 0.45f) with { A = invT * 0.9f };
-            DrawRect(new Rect2(origin.X - sparkTravel - sparkLen, rowCenterY - sparkH * 0.5f, sparkLen, sparkH), sparkColor, filled: true);
-            DrawRect(new Rect2(origin.X + boardW + sparkTravel, rowCenterY - sparkH * 0.5f, sparkLen, sparkH), sparkColor, filled: true);
+            var coreH = Math.Max(1.2f, outerH * 0.24f);
+            DrawRect(new Rect2(rowCenterX - beamW * 0.5f, rowCenterY - coreH * 0.5f, beamW, coreH), Colors.White with { A = invT * 0.94f }, filled: true);
+
+            // 4. Diamond star end-caps flaring outward from both edges
+            if (!simple)
+            {
+                var flareDist = boardW * 0.5f + _cellSize * (0.18f + 0.95f * t * multiBoost);
+                var starS = _cellSize * (0.28f * invT * multiBoost + 0.06f);
+                var starCol = Colors.White.Lerp(fx.Accent, 0.35f) with { A = invT * 0.92f };
+                DrawDiamondStar(new Vector2(rowCenterX - flareDist, rowCenterY), starS, starCol);
+                DrawDiamondStar(new Vector2(rowCenterX + flareDist, rowCenterY), starS, starCol);
+            }
         }
+    }
+
+    private void DrawDiamondStar(Vector2 center, float s, Color color)
+    {
+        var pts = new[]
+        {
+            center + new Vector2(0f, -s * 1.45f),
+            center + new Vector2(s * 0.42f, -s * 0.42f),
+            center + new Vector2(s * 1.45f, 0f),
+            center + new Vector2(s * 0.42f, s * 0.42f),
+            center + new Vector2(0f, s * 1.45f),
+            center + new Vector2(-s * 0.42f, s * 0.42f),
+            center + new Vector2(-s * 1.45f, 0f),
+            center + new Vector2(-s * 0.42f, -s * 0.42f),
+        };
+        DrawColoredPolygon(pts, color);
     }
 
     private void DrawNextSpawnDashedPreview(Vector2 origin)
