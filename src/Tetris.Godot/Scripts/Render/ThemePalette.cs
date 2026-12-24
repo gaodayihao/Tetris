@@ -166,7 +166,8 @@ public static class ThemePalette
             btn.Icon = icon;
             btn.ExpandIcon = true;
             btn.IconAlignment = HorizontalAlignment.Left;
-            btn.AddThemeConstantOverride("h_separation", 10);
+            btn.AddThemeConstantOverride("icon_max_width", 36);
+            btn.AddThemeConstantOverride("h_separation", 12);
         }
 
         ArcadeTheme.ApplyArcadeTextStyle(btn, fontSize, Colors.White, outlineSize: fontSize >= 22 ? 4 : 3);

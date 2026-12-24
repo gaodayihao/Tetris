@@ -49,7 +49,7 @@ public sealed partial class PiecePreviewControl : Control
         var font = ArcadeTheme.GetUiFont();
         const int fontSize = 15;
         var titleSize = font.GetStringSize(_title, HorizontalAlignment.Center, -1, fontSize);
-        var titlePos = new Vector2((Size.X - titleSize.X) * 0.5f, 24f);
+        var titlePos = new Vector2((Size.X - titleSize.X) * 0.5f, 30f);
         DrawStringOutline(font, titlePos, _title, HorizontalAlignment.Left, -1, fontSize, 4, Color.Color8(14, 18, 48, 235));
         DrawString(font, titlePos, _title, HorizontalAlignment.Left, -1, fontSize, _dimmed ? ThemePalette.TextMuted : ThemePalette.CounterCyan);
 
@@ -58,7 +58,7 @@ public sealed partial class PiecePreviewControl : Control
             return;
         }
 
-        var contentTop = 30f;
+        var contentTop = 36f;
         var slotHeight = Math.Max(42f, (Size.Y - contentTop - 10f) / _pieces.Count);
         var cell = Math.Min(_cellSize, Math.Min((Size.X - 28f) / 4f, (slotHeight - 10f) / 2.2f));
         if (cell < 8f)

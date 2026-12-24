@@ -47,7 +47,6 @@ public static class ArcadeTheme
             var variation = new FontVariation
             {
                 BaseFont = display,
-                VariationEmbolden = 0.22f,
             };
             if (cjk is not null)
             {
@@ -200,7 +199,7 @@ public static class ArcadeTheme
             return ThemePalette.MakeFlatPanelStyle(Color.Color8(18, 24, 54, 218), ThemePalette.BorderAccent, 2, 12);
         }
 
-        var margin = square ? 34f : 36f;
+        var margin = 18f;
         return new StyleBoxTexture
         {
             Texture = tex,
@@ -253,14 +252,14 @@ public static class ArcadeTheme
         return new StyleBoxTexture
         {
             Texture = tex,
-            TextureMarginLeft = 40f,
-            TextureMarginRight = 40f,
-            TextureMarginTop = 32f,
-            TextureMarginBottom = 38f,
-            ContentMarginLeft = 18f,
-            ContentMarginRight = 18f,
-            ContentMarginTop = pressed ? 10f : 6f,
-            ContentMarginBottom = pressed ? 8f : 12f,
+            TextureMarginLeft = 18f,
+            TextureMarginRight = 18f,
+            TextureMarginTop = 14f,
+            TextureMarginBottom = 16f,
+            ContentMarginLeft = 14f,
+            ContentMarginRight = 14f,
+            ContentMarginTop = pressed ? 8f : 5f,
+            ContentMarginBottom = pressed ? 6f : 9f,
             ModulateColor = modulate,
         };
     }

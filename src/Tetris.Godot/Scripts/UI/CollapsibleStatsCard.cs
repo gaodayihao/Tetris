@@ -25,13 +25,13 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
     {
         CustomMinimumSize = new Vector2(232f, 0f);
         SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 6, contentPadY: 4));
+        AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 14, contentPadY: 10));
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 10);
-        margin.AddThemeConstantOverride("margin_right", 10);
-        margin.AddThemeConstantOverride("margin_top", 6);
-        margin.AddThemeConstantOverride("margin_bottom", 6);
+        margin.AddThemeConstantOverride("margin_left", 6);
+        margin.AddThemeConstantOverride("margin_right", 6);
+        margin.AddThemeConstantOverride("margin_top", 4);
+        margin.AddThemeConstantOverride("margin_bottom", 4);
         AddChild(margin);
 
         var root = new VBoxContainer();
