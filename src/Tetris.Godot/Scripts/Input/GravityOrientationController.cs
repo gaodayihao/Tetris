@@ -10,10 +10,11 @@ namespace Tetris.Godot.GameInput;
 /// </summary>
 public sealed partial class GravityOrientationController : Node
 {
-    private const float SwitchThresholdX = 5.5f;
+    private const float UpsideDownThresholdY = 5.5f;
     private const float FlatProtectZ = 7.2f;
     private const float MinGravityLen = 4.0f;
     private const float HoldDurationSec = 0.35f;
+    private const float FlipCooldownSec = 0.55f;
     private const float AccelSmoothAlpha = 0.18f;
 
     private static GravityOrientationController? _instance;
@@ -23,8 +24,8 @@ public sealed partial class GravityOrientationController : Node
     private bool _accelInitialized;
     private Vector3 _smoothedAccel;
     private DisplayServer.ScreenOrientation _currentOrientation = DisplayServer.ScreenOrientation.Landscape;
-    private DisplayServer.ScreenOrientation? _candidateOrientation;
-    private float _candidateTimer;
+    private float _upsideDownTimer;
+    private float _cooldownTimer;
 
     public static void EnsureAttached(SceneTree tree, SettingsData settings)
     {
@@ -43,8 +44,8 @@ public sealed partial class GravityOrientationController : Node
         _enabled = settings.AutoRotateLandscape;
         if (!_enabled && _instance is not null && GodotObject.IsInstanceValid(_instance))
         {
-            _instance._candidateOrientation = null;
-            _instance._candidateTimer = 0f;
+            _instance._upsideDownTimer = 0f;
+            _instance._cooldownTimer = 0f;
         }
     }
 
@@ -77,8 +78,15 @@ public sealed partial class GravityOrientationController : Node
     {
         if (!_isMobile || !_enabled)
         {
-            _candidateOrientation = null;
-            _candidateTimer = 0f;
+            _upsideDownTimer = 0f;
+            return;
+        }
+
+        var dt = (float)delta;
+        if (_cooldownTimer > 0f)
+        {
+            _cooldownTimer = MathF.Max(0f, _cooldownTimer - dt);
+            _upsideDownTimer = 0f;
             return;
         }
 
@@ -102,41 +110,28 @@ public sealed partial class GravityOrientationController : Node
         // Flat / face-up / face-down protection (tabletop or lying in bed)
         if (g.Length() < MinGravityLen || MathF.Abs(g.Z) > FlatProtectZ)
         {
-            _candidateOrientation = null;
-            _candidateTimer = 0f;
+            _upsideDownTimer = 0f;
             return;
         }
 
-        DisplayServer.ScreenOrientation? desired = null;
-        if (g.X < -SwitchThresholdX)
+        // Godot 4 Android reports gravity in current viewport coordinates (+Y points toward screen top).
+        // Upright landscape: g.Y ~= -9.8. Upside-down landscape: g.Y ~= +9.8.
+        // Portrait holds: g.Y ~= 0 (stays in dead zone and never oscillates).
+        var isUpsideDown = g.Y > UpsideDownThresholdY && MathF.Abs(g.Y) > MathF.Abs(g.X) * 1.15f;
+        if (!isUpsideDown)
         {
-            desired = DisplayServer.ScreenOrientation.Landscape;
-        }
-        else if (g.X > SwitchThresholdX)
-        {
-            desired = DisplayServer.ScreenOrientation.ReverseLandscape;
-        }
-
-        if (desired is null || desired.Value == _currentOrientation)
-        {
-            _candidateOrientation = null;
-            _candidateTimer = 0f;
+            _upsideDownTimer = 0f;
             return;
         }
 
-        if (_candidateOrientation != desired)
+        _upsideDownTimer += dt;
+        if (_upsideDownTimer >= HoldDurationSec)
         {
-            _candidateOrientation = desired;
-            _candidateTimer = 0f;
-            return;
-        }
-
-        _candidateTimer += (float)delta;
-        if (_candidateTimer >= HoldDurationSec)
-        {
-            _currentOrientation = desired.Value;
-            _candidateOrientation = null;
-            _candidateTimer = 0f;
+            _currentOrientation = _currentOrientation == DisplayServer.ScreenOrientation.Landscape
+                ? DisplayServer.ScreenOrientation.ReverseLandscape
+                : DisplayServer.ScreenOrientation.Landscape;
+            _upsideDownTimer = 0f;
+            _cooldownTimer = FlipCooldownSec;
             DisplayServer.ScreenSetOrientation(_currentOrientation);
         }
     }
