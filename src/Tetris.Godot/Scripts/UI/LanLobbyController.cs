@@ -222,9 +222,13 @@ public sealed partial class LanLobbyController : Control
 
     private void ShowRoomView()
     {
+        var wasVisible = _roomView.Visible;
         _browseView.Visible = false;
         _roomView.Visible = true;
-        ArcadeTheme.AnimateModalPopIn(_roomPanel);
+        if (!wasVisible)
+        {
+            ArcadeTheme.AnimateModalPopIn(_roomPanel);
+        }
 
         var comboText = _session.ComboTimeoutMs == 0 ? "无限时" : $"{_session.ComboTimeoutMs / 1000.0:F1} 秒";
         var seedText = _session.UseSameSeed ? "同随机种子" : "独立随机种子";
