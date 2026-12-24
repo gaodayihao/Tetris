@@ -27,13 +27,13 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
     public OpponentBoardRenderer()
     {
         ClipContents = false;
-        AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 10));
+        AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 10, contentPadY: 8));
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 12);
-        margin.AddThemeConstantOverride("margin_right", 12);
-        margin.AddThemeConstantOverride("margin_top", 10);
-        margin.AddThemeConstantOverride("margin_bottom", 10);
+        margin.AddThemeConstantOverride("margin_left", 6);
+        margin.AddThemeConstantOverride("margin_right", 6);
+        margin.AddThemeConstantOverride("margin_top", 4);
+        margin.AddThemeConstantOverride("margin_bottom", 4);
         AddChild(margin);
 
         var root = new VBoxContainer();
@@ -48,8 +48,7 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             ClipText = true,
         };
-        _nameLabel.AddThemeFontSizeOverride("font_size", 17);
-        _nameLabel.AddThemeColorOverride("font_color", ThemePalette.WarnOrange);
+        ArcadeTheme.ApplyArcadeTextStyle(_nameLabel, 17, ThemePalette.WarnOrange, outlineSize: 3);
         header.AddChild(_nameLabel);
 
         _scoreLabel = new Label
@@ -57,8 +56,7 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             Text = "0",
             HorizontalAlignment = HorizontalAlignment.Right,
         };
-        _scoreLabel.AddThemeFontSizeOverride("font_size", 18);
-        _scoreLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_scoreLabel, 18, Colors.White, outlineSize: 3);
         header.AddChild(_scoreLabel);
         root.AddChild(header);
 
@@ -67,8 +65,7 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
             Text = "LINES 0",
             HorizontalAlignment = HorizontalAlignment.Left,
         };
-        _metaLabel.AddThemeFontSizeOverride("font_size", 14);
-        _metaLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(_metaLabel, 14, ThemePalette.CounterCyan, outlineSize: 2);
         root.AddChild(_metaLabel);
 
         _canvas = new OpponentCanvas(this)
@@ -227,10 +224,8 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
                     continue;
                 }
 
-                var rect = new Rect2(boardX + x * cellSize, boardY + (Board.VisibleHeight - 1 - y) * cellSize, cellSize, cellSize).Grow(-1.0f);
-                var color = ThemePalette.GetCellColor(kind);
-                canvas.DrawRect(rect, color, filled: true);
-                canvas.DrawRect(rect, color.Lightened(0.28f) with { A = 0.55f }, filled: false, width: 1f);
+                var rect = new Rect2(boardX + x * cellSize, boardY + (Board.VisibleHeight - 1 - y) * cellSize, cellSize, cellSize);
+                ThemePalette.DrawStyledCell(canvas, rect, kind);
             }
         }
 
@@ -238,9 +233,9 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
         if (_hasSnapshot && _snapshot.ActivePiece >= 1 && _snapshot.ActivePiece <= 7)
         {
             var pieceType = (PieceType)_snapshot.ActivePiece;
+            var activeKind = (CellKind)pieceType;
             var rot = (RotationState)(_snapshot.ActiveRot & 3);
             var offsets = TetrominoData.GetCells(pieceType, rot);
-            var color = ThemePalette.GetPieceColor(pieceType);
             for (var i = 0; i < offsets.Length; i++)
             {
                 var cx = _snapshot.ActiveX + offsets[i].X;
@@ -250,29 +245,27 @@ public sealed partial class OpponentBoardRenderer : PanelContainer
                     continue;
                 }
 
-                var rect = new Rect2(boardX + cx * cellSize, boardY + (Board.VisibleHeight - 1 - cy) * cellSize, cellSize, cellSize).Grow(-1.0f);
-                var fill = color.Lightened(0.12f);
-                canvas.DrawRect(rect, fill, filled: true);
-                canvas.DrawRect(rect, fill.Lightened(0.30f) with { A = 0.65f }, filled: false, width: 1f);
+                var rect = new Rect2(boardX + cx * cellSize, boardY + (Board.VisibleHeight - 1 - cy) * cellSize, cellSize, cellSize);
+                ThemePalette.DrawStyledCell(canvas, rect, activeKind);
             }
         }
 
         // Mini Hold indicator badge aligned to outer frame
         var holdX = frameRect.End.X + holdGap;
         var holdRect = new Rect2(holdX, frameY, holdAreaW, holdAreaW);
-        canvas.DrawRect(holdRect, ThemePalette.PanelBgDark, filled: true);
-        canvas.DrawRect(holdRect, ThemePalette.Border, filled: false, width: 1f);
+        canvas.DrawRect(holdRect, Color.Color8(10, 14, 30, 224), filled: true);
+        canvas.DrawRect(holdRect, ThemePalette.BorderAccent with { A = 0.6f }, filled: false, width: 1.2f);
         if (_hasSnapshot && (_snapshot.Flags & BoardSnapshotMessage.FlagHasHold) != 0 && _snapshot.HoldPiece >= 1 && _snapshot.HoldPiece <= 7)
         {
             var holdType = (PieceType)_snapshot.HoldPiece;
-            var hColor = ThemePalette.GetPieceColor(holdType);
-            var miniCell = holdAreaW * 0.19f;
+            var holdKind = (CellKind)holdType;
+            var miniCell = holdAreaW * 0.21f;
             var offsets = TetrominoData.GetCells(holdType, RotationState.Spawn);
             var hc = holdRect.GetCenter();
             for (var i = 0; i < offsets.Length; i++)
             {
                 var p = new Vector2(hc.X + offsets[i].X * miniCell - miniCell * 0.5f, hc.Y - offsets[i].Y * miniCell - miniCell * 0.5f);
-                canvas.DrawRect(new Rect2(p, new Vector2(miniCell - 0.8f, miniCell - 0.8f)), hColor, filled: true);
+                ThemePalette.DrawStyledCell(canvas, new Rect2(p, new Vector2(miniCell, miniCell)), holdKind);
             }
         }
 

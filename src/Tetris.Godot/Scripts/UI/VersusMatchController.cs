@@ -68,11 +68,15 @@ public sealed partial class VersusMatchController : Control
     private Label _resultWaitLabel = null!;
     private Button _continueBtn = null!;
     private Button _returnLobbyBtn = null!;
+    private TextureRect _bgRect = null!;
+    private PanelContainer _resultPanel = null!;
+    private TextureRect _resultBadgeRect = null!;
 
     public override void _Ready()
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
         _settings = SettingsStore.Load();
+        ArcadeTheme.ApplySettings(_settings);
 
         var existing = GameSessionArgs.ActiveLanSession;
         if (existing is null || !GodotObject.IsInstanceValid(existing) || existing.Phase == SessionPhase.Disconnected)
@@ -114,8 +118,14 @@ public sealed partial class VersusMatchController : Control
         _settingsPanel.SettingsChanged += s =>
         {
             _settings = s;
+            ArcadeTheme.ApplySettings(s);
             _audio.ApplySettings(s);
             _input.ApplySettings(s);
+            ArcadeTheme.UpdateBackgroundShader(_bgRect, GetNormalizedDangerLevel());
+            _boardRenderer.QueueRedraw();
+            _holdPreview.QueueRedraw();
+            _nextPreview.QueueRedraw();
+            _opponentBoard.QueueRedraw();
             ApplyInputLayout();
         };
         _settingsPanel.Closed += SyncInputEnabled;
@@ -210,6 +220,7 @@ public sealed partial class VersusMatchController : Control
         var fastTempo = _game.GetEffectiveDangerRow() >= TetrisGame.DangerLevel1Row
             || _game.IsNextSpawnBlocked();
         _audio.SetDangerTempo(fastTempo);
+        ArcadeTheme.UpdateBackgroundShader(_bgRect, GetNormalizedDangerLevel());
 
         _snapshotTimer += delta;
         if (_snapshotTimer >= SnapshotIntervalSec)
@@ -477,7 +488,26 @@ public sealed partial class VersusMatchController : Control
         }
 
         _resultOverlay.Visible = true;
+        var showVictoryBadge = res.Reason == MatchResultReason.Disconnect
+            || (!res.IsSeriesFinal && iWon)
+            || (res.IsSeriesFinal && res.Wins0 != res.Wins1 && ((res.Wins0 > res.Wins1 ? (byte)0 : (byte)1) == _session.LocalPlayerId));
+        var showKoBadge = res.Reason != MatchResultReason.Disconnect && !isDraw && !showVictoryBadge;
+        var badgeTex = showVictoryBadge
+            ? ArcadeTheme.GetResultBadge("victory")
+            : showKoBadge
+                ? ArcadeTheme.GetResultBadge("ko")
+                : null;
+        _resultBadgeRect.Texture = badgeTex;
+        _resultBadgeRect.Visible = badgeTex is not null;
+        ArcadeTheme.AnimateModalPopIn(_resultPanel);
     }
+
+    private float GetNormalizedDangerLevel() => _boardRenderer.CurrentDangerLevel switch
+    {
+        2 => 1.0f,
+        1 => 0.55f,
+        _ => 0f,
+    };
 
     private void RefreshResultWaitState()
     {
@@ -662,22 +692,25 @@ public sealed partial class VersusMatchController : Control
 
     private void BuildUi()
     {
-        var bg = new ColorRect { Color = ThemePalette.Background };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
+        _bgRect = ArcadeTheme.CreateArcadeBackground(isGameplay: true);
+        AddChild(_bgRect);
 
         var root = new VBoxContainer();
         root.SetAnchorsPreset(LayoutPreset.FullRect);
         root.AddThemeConstantOverride("separation", 8);
         AddChild(root);
 
-        // Top Bar
+        // Top Bar wrapped in subtle translucent indigo glass header strip
+        var topStrip = new PanelContainer();
+        topStrip.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(14, 18, 48, 175), ThemePalette.BorderAccent with { A = 0.28f }, 1, 0));
+        root.AddChild(topStrip);
+
         var topMargin = new MarginContainer();
         topMargin.AddThemeConstantOverride("margin_left", 24);
         topMargin.AddThemeConstantOverride("margin_right", 24);
-        topMargin.AddThemeConstantOverride("margin_top", 10);
-        topMargin.AddThemeConstantOverride("margin_bottom", 4);
-        root.AddChild(topMargin);
+        topMargin.AddThemeConstantOverride("margin_top", 8);
+        topMargin.AddThemeConstantOverride("margin_bottom", 8);
+        topStrip.AddChild(topMargin);
 
         var topBar = new HBoxContainer();
         topBar.AddThemeConstantOverride("separation", 12);
@@ -700,8 +733,7 @@ public sealed partial class VersusMatchController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _matchTitleLabel.AddThemeFontSizeOverride("font_size", 24);
-        _matchTitleLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(_matchTitleLabel, 24, ThemePalette.AccentGold, outlineSize: 4);
         topBar.AddChild(_matchTitleLabel);
 
         _inputModeLabel = new Label
@@ -711,8 +743,7 @@ public sealed partial class VersusMatchController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _inputModeLabel.AddThemeFontSizeOverride("font_size", 17);
-        _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(_inputModeLabel, 17, ThemePalette.TextMuted, outlineSize: 3);
         topBar.AddChild(_inputModeLabel);
 
         _pingLabel = new Label
@@ -722,19 +753,17 @@ public sealed partial class VersusMatchController : Control
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _pingLabel.AddThemeFontSizeOverride("font_size", 16);
-        _pingLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(_pingLabel, 16, ThemePalette.TextMuted, outlineSize: 2);
         topBar.AddChild(_pingLabel);
 
         _timerLabel = new Label
         {
             Text = "00:00.00",
-            CustomMinimumSize = new Vector2(120f, 0f),
+            CustomMinimumSize = new Vector2(124f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _timerLabel.AddThemeFontSizeOverride("font_size", 23);
-        _timerLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_timerLabel, 24, ThemePalette.CounterCyan, outlineSize: 4);
         topBar.AddChild(_timerLabel);
 
         var settingsBtn = ThemePalette.MakeStyledButton("设置", ThemePalette.BorderAccent, 17);
@@ -826,8 +855,7 @@ public sealed partial class VersusMatchController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _countdownLabel.AddThemeFontSizeOverride("font_size", 112);
-        _countdownLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(_countdownLabel, 116, ThemePalette.AccentGold, outlineSize: 8);
         _countdownOverlay.AddChild(_countdownLabel);
         AddChild(_countdownOverlay);
 
@@ -836,7 +864,7 @@ public sealed partial class VersusMatchController : Control
         _resultOverlay.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(_resultOverlay);
 
-        var dim = new ColorRect { Color = new Color(0f, 0f, 0f, 0.76f) };
+        var dim = new ColorRect { Color = new Color(0.03f, 0.04f, 0.14f, 0.76f) };
         dim.SetAnchorsPreset(LayoutPreset.FullRect);
         _resultOverlay.AddChild(dim);
 
@@ -844,29 +872,37 @@ public sealed partial class VersusMatchController : Control
         resCenter.SetAnchorsPreset(LayoutPreset.FullRect);
         _resultOverlay.AddChild(resCenter);
 
-        var resPanel = new PanelContainer { CustomMinimumSize = new Vector2(860f, 520f) };
-        resPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.AccentGold, 2, 16));
-        resCenter.AddChild(resPanel);
+        _resultPanel = new PanelContainer { CustomMinimumSize = new Vector2(860f, 540f) };
+        _resultPanel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 16, contentPadY: 16));
+        resCenter.AddChild(_resultPanel);
 
         var resMargin = new MarginContainer();
-        resMargin.AddThemeConstantOverride("margin_left", 38);
-        resMargin.AddThemeConstantOverride("margin_right", 38);
-        resMargin.AddThemeConstantOverride("margin_top", 30);
-        resMargin.AddThemeConstantOverride("margin_bottom", 30);
-        resPanel.AddChild(resMargin);
+        resMargin.AddThemeConstantOverride("margin_left", 30);
+        resMargin.AddThemeConstantOverride("margin_right", 30);
+        resMargin.AddThemeConstantOverride("margin_top", 22);
+        resMargin.AddThemeConstantOverride("margin_bottom", 22);
+        _resultPanel.AddChild(resMargin);
 
         var rv = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        rv.AddThemeConstantOverride("separation", 18);
+        rv.AddThemeConstantOverride("separation", 14);
         resMargin.AddChild(rv);
 
+        _resultBadgeRect = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            CustomMinimumSize = new Vector2(0f, 110f),
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        rv.AddChild(_resultBadgeRect);
+
         _resultTitle = new Label { Text = "本局结算", HorizontalAlignment = HorizontalAlignment.Center };
-        _resultTitle.AddThemeFontSizeOverride("font_size", 40);
-        _resultTitle.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(_resultTitle, 38, ThemePalette.AccentGold, outlineSize: 5);
         rv.AddChild(_resultTitle);
 
         _resultSubtitle = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
-        _resultSubtitle.AddThemeFontSizeOverride("font_size", 23);
-        _resultSubtitle.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_resultSubtitle, 23, ThemePalette.CounterCyan, outlineSize: 3);
         rv.AddChild(_resultSubtitle);
 
         var compareRow = new HBoxContainer();
@@ -912,7 +948,7 @@ public sealed partial class VersusMatchController : Control
     private static Label AddResultPlayerCard(HBoxContainer parent, Color accent)
     {
         var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 2, 12));
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(12, 16, 40, 220), accent, 2, 12));
         parent.AddChild(panel);
 
         var m = new MarginContainer();
@@ -923,8 +959,7 @@ public sealed partial class VersusMatchController : Control
         panel.AddChild(m);
 
         var lbl = new Label { HorizontalAlignment = HorizontalAlignment.Center };
-        lbl.AddThemeFontSizeOverride("font_size", 23);
-        lbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(lbl, 23, Colors.White, outlineSize: 3);
         m.AddChild(lbl);
         return lbl;
     }

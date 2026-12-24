@@ -77,10 +77,10 @@ public sealed partial class GarbageGauge : Control
         const float topLabelSpace = 28f;
         var gaugeRect = new Rect2(new Vector2(6f, topLabelSpace), new Vector2(Math.Max(14f, Size.X - 12f), Math.Max(80f, Size.Y - topLabelSpace - 8f)));
 
-        DrawRect(gaugeRect, ThemePalette.PanelBgDark, filled: true);
+        DrawRect(gaugeRect, Color.Color8(10, 14, 30, 224), filled: true);
 
         // Numeric badge at top
-        var font = ThemeDB.FallbackFont;
+        var font = ArcadeTheme.GetUiFont();
         var label = _totalLines > 0 ? $"+{_totalLines}" : "0";
         var labelColor = _totalLines >= 8
             ? ThemePalette.DangerRed
@@ -89,8 +89,10 @@ public sealed partial class GarbageGauge : Control
                 : _totalLines > 0
                     ? ThemePalette.WarnYellow
                     : ThemePalette.TextMuted;
-        var lSize = font.GetStringSize(label, HorizontalAlignment.Center, -1, 16);
-        DrawString(font, new Vector2((Size.X - lSize.X) * 0.5f, 20f), label, HorizontalAlignment.Left, -1, 16, labelColor);
+        var lSize = font.GetStringSize(label, HorizontalAlignment.Center, -1, 17);
+        var lPos = new Vector2((Size.X - lSize.X) * 0.5f, 20f);
+        DrawStringOutline(font, lPos, label, HorizontalAlignment.Left, -1, 17, 3, Color.Color8(14, 18, 48, 235));
+        DrawString(font, lPos, label, HorizontalAlignment.Left, -1, 17, labelColor);
 
         // Stacked batches bottom-up
         var unitH = gaugeRect.Size.Y / DisplayMaxLines;
@@ -134,10 +136,12 @@ public sealed partial class GarbageGauge : Control
             var a = _counterFlashTimer / 0.42f;
             DrawRect(gaugeRect.Grow(3f), ThemePalette.CounterCyan with { A = a * 0.45f }, filled: true);
             DrawRect(gaugeRect.Grow(3f), ThemePalette.CounterCyan with { A = a }, filled: false, width: 3f);
-            var fSize = font.GetStringSize(_flashText, HorizontalAlignment.Center, -1, 15);
-            DrawString(font, new Vector2((Size.X - fSize.X) * 0.5f, gaugeRect.Position.Y + 26f - (1f - a) * 20f), _flashText, HorizontalAlignment.Left, -1, 15, ThemePalette.CounterCyan with { A = a });
+            var fSize = font.GetStringSize(_flashText, HorizontalAlignment.Center, -1, 16);
+            var fPos = new Vector2((Size.X - fSize.X) * 0.5f, gaugeRect.Position.Y + 26f - (1f - a) * 20f);
+            DrawStringOutline(font, fPos, _flashText, HorizontalAlignment.Left, -1, 16, 4, Color.Color8(12, 16, 42, (byte)(a * 240)));
+            DrawString(font, fPos, _flashText, HorizontalAlignment.Left, -1, 16, ThemePalette.CounterCyan with { A = a });
         }
 
-        DrawRect(gaugeRect, ThemePalette.Border, filled: false, width: 1.5f);
+        DrawRect(gaugeRect, ThemePalette.BorderAccent with { A = 0.65f }, filled: false, width: 1.6f);
     }
 }

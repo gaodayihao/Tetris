@@ -208,7 +208,7 @@ public sealed partial class VirtualPad : Control
     public override void _Draw()
     {
         EnsureLayout();
-        var font = ThemeDB.FallbackFont;
+        var font = ArcadeTheme.GetUiFont();
 
         for (var i = 0; i < _buttons.Length; i++)
         {
@@ -218,86 +218,112 @@ public sealed partial class VirtualPad : Control
         }
     }
 
+    private static string GetPadCapKey(GameInputAction action) => action switch
+    {
+        GameInputAction.HardDrop => "orange",
+        GameInputAction.Rotate180 => "purple",
+        GameInputAction.RotateCw => "orange",
+        GameInputAction.RotateCcw => "pink",
+        _ => "cyan",
+    };
+
     private void DrawVirtualButton(Font font, in PadButtonDef btn, bool pressed)
     {
         var rect = btn.Rect;
-        var radius = 14;
+        var drawRect = pressed ? rect.Grow(-3f) : rect;
+        var capTex = ArcadeTheme.GetPadCapTexture(GetPadCapKey(btn.Action));
 
-        var fill = pressed
-            ? btn.Accent with { A = 0.42f }
-            : new Color(0.08f, 0.11f, 0.17f, 0.56f);
-        var border = pressed
-            ? btn.Accent.Lightened(0.25f) with { A = 0.96f }
-            : btn.Accent with { A = 0.55f };
-
-        var style = new StyleBoxFlat
+        if (capTex is not null)
         {
-            BgColor = fill,
-            BorderColor = border,
-            BorderWidthLeft = pressed ? 3 : 2,
-            BorderWidthRight = pressed ? 3 : 2,
-            BorderWidthTop = pressed ? 3 : 2,
-            BorderWidthBottom = pressed ? 3 : 2,
-            CornerRadiusTopLeft = radius,
-            CornerRadiusTopRight = radius,
-            CornerRadiusBottomLeft = radius,
-            CornerRadiusBottomRight = radius,
-            ShadowColor = pressed ? btn.Accent with { A = 0.45f } : new Color(0f, 0f, 0f, 0.28f),
-            ShadowSize = pressed ? 8 : 3,
-        };
+            if (pressed)
+            {
+                var glowStyle = new StyleBoxFlat
+                {
+                    BgColor = Colors.Transparent,
+                    BorderColor = btn.Accent.Lightened(0.25f) with { A = 0.88f },
+                    BorderWidthLeft = 3,
+                    BorderWidthRight = 3,
+                    BorderWidthTop = 3,
+                    BorderWidthBottom = 3,
+                    CornerRadiusTopLeft = 24,
+                    CornerRadiusTopRight = 24,
+                    CornerRadiusBottomLeft = 24,
+                    CornerRadiusBottomRight = 24,
+                    ShadowColor = btn.Accent with { A = 0.52f },
+                    ShadowSize = 10,
+                };
+                DrawStyleBox(glowStyle, drawRect.Grow(2f));
+            }
 
-        DrawStyleBox(style, rect);
-
-        if (pressed)
+            var tint = pressed
+                ? new Color(1.12f, 1.12f, 1.12f, 0.98f)
+                : new Color(1f, 1f, 1f, 0.78f);
+            DrawTextureRect(capTex, drawRect, false, tint);
+        }
+        else
         {
-            var inner = rect.Grow(-4f);
-            DrawRect(inner, btn.Accent.Lightened(0.4f) with { A = 0.24f }, filled: false, width: 1.5f);
+            var radius = 14;
+            var fill = pressed
+                ? btn.Accent with { A = 0.42f }
+                : new Color(0.08f, 0.11f, 0.17f, 0.56f);
+            var border = pressed
+                ? btn.Accent.Lightened(0.25f) with { A = 0.96f }
+                : btn.Accent with { A = 0.55f };
+
+            var style = new StyleBoxFlat
+            {
+                BgColor = fill,
+                BorderColor = border,
+                BorderWidthLeft = pressed ? 3 : 2,
+                BorderWidthRight = pressed ? 3 : 2,
+                BorderWidthTop = pressed ? 3 : 2,
+                BorderWidthBottom = pressed ? 3 : 2,
+                CornerRadiusTopLeft = radius,
+                CornerRadiusTopRight = radius,
+                CornerRadiusBottomLeft = radius,
+                CornerRadiusBottomRight = radius,
+                ShadowColor = pressed ? btn.Accent with { A = 0.45f } : new Color(0f, 0f, 0f, 0.28f),
+                ShadowSize = pressed ? 8 : 3,
+            };
+
+            DrawStyleBox(style, drawRect);
         }
 
         if (!btn.IsDpad)
         {
-            DrawActionIcon(btn, pressed);
+            // Dark shadow pass first for crisp legibility over bright candy jelly caps
+            DrawActionIcon(btn, pressed, drawRect.GetCenter() + new Vector2(1.5f, 2.0f), new Color(0.05f, 0.06f, 0.18f, 0.78f), extraStroke: 2.2f);
+            DrawActionIcon(btn, pressed, drawRect.GetCenter(), pressed ? Colors.White : new Color(0.98f, 0.99f, 1f, 0.96f), extraStroke: 0f);
             return;
         }
 
         var hasSub = !string.IsNullOrEmpty(btn.SubLabel);
-        var primarySize = hasSub ? (int)MathF.Round(rect.Size.Y * 0.30f) : (int)MathF.Round(rect.Size.Y * 0.33f);
-        var textColor = pressed ? Colors.White : ThemePalette.TextPrimary with { A = 0.90f };
+        var primarySize = hasSub ? (int)MathF.Round(drawRect.Size.Y * 0.29f) : (int)MathF.Round(drawRect.Size.Y * 0.32f);
+        var textColor = pressed ? Colors.White : Colors.White with { A = 0.95f };
+        var outlineCol = Color.Color8(14, 18, 48, 225);
 
         var primaryBaselineY = hasSub
-            ? rect.Position.Y + rect.Size.Y * 0.48f
-            : rect.Position.Y + rect.Size.Y * 0.50f + primarySize * 0.34f;
-        DrawString(
-            font,
-            new Vector2(rect.Position.X, primaryBaselineY),
-            btn.PrimaryLabel,
-            HorizontalAlignment.Center,
-            rect.Size.X,
-            primarySize,
-            textColor);
+            ? drawRect.Position.Y + drawRect.Size.Y * 0.49f
+            : drawRect.Position.Y + drawRect.Size.Y * 0.50f + primarySize * 0.34f;
+        var primaryPos = new Vector2(drawRect.Position.X, primaryBaselineY);
+        DrawStringOutline(font, primaryPos, btn.PrimaryLabel, HorizontalAlignment.Center, drawRect.Size.X, primarySize, 4, outlineCol);
+        DrawString(font, primaryPos, btn.PrimaryLabel, HorizontalAlignment.Center, drawRect.Size.X, primarySize, textColor);
 
         if (hasSub)
         {
-            var subSize = Math.Max(11, (int)MathF.Round(rect.Size.Y * 0.165f));
-            var subColor = pressed ? Colors.White with { A = 0.92f } : btn.Accent.Lightened(0.18f) with { A = 0.85f };
-            DrawString(
-                font,
-                new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.78f),
-                btn.SubLabel,
-                HorizontalAlignment.Center,
-                rect.Size.X,
-                subSize,
-                subColor);
+            var subSize = Math.Max(11, (int)MathF.Round(drawRect.Size.Y * 0.17f));
+            var subColor = pressed ? Color.Color8(255, 246, 190) : Colors.White with { A = 0.92f };
+            var subPos = new Vector2(drawRect.Position.X, drawRect.Position.Y + drawRect.Size.Y * 0.77f);
+            DrawStringOutline(font, subPos, btn.SubLabel, HorizontalAlignment.Center, drawRect.Size.X, subSize, 3, outlineCol);
+            DrawString(font, subPos, btn.SubLabel, HorizontalAlignment.Center, drawRect.Size.X, subSize, subColor);
         }
     }
 
-    private void DrawActionIcon(in PadButtonDef btn, bool pressed)
+    private void DrawActionIcon(in PadButtonDef btn, bool pressed, Vector2 center, Color color, float extraStroke)
     {
-        var center = btn.Rect.GetCenter();
-        var r = btn.Rect.Size.Y * 0.25f;
-        var stroke = Math.Max(2.6f, btn.Rect.Size.Y * 0.048f);
-        var color = pressed ? Colors.White : ThemePalette.TextPrimary with { A = 0.94f };
-        var arrowSize = r * 0.46f;
+        var r = (pressed ? btn.Rect.Size.Y - 6f : btn.Rect.Size.Y) * 0.24f;
+        var stroke = Math.Max(2.6f, btn.Rect.Size.Y * 0.048f) + extraStroke;
+        var arrowSize = r * 0.46f + extraStroke * 0.45f;
 
         switch (btn.Action)
         {

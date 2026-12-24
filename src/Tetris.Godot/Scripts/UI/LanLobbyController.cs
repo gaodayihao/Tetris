@@ -41,11 +41,13 @@ public sealed partial class LanLobbyController : Control
     private Label _guestCardReady = null!;
     private Button _readyBtn = null!;
     private Label _localIpsLabel = null!;
+    private PanelContainer _roomPanel = null!;
 
     public override void _Ready()
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
         _settings = SettingsStore.Load();
+        ArcadeTheme.ApplySettings(_settings);
 
         _audio = new AudioController { Name = "AudioController" };
         AddChild(_audio);
@@ -222,6 +224,7 @@ public sealed partial class LanLobbyController : Control
     {
         _browseView.Visible = false;
         _roomView.Visible = true;
+        ArcadeTheme.AnimateModalPopIn(_roomPanel);
 
         var comboText = _session.ComboTimeoutMs == 0 ? "无限时" : $"{_session.ComboTimeoutMs / 1000.0:F1} 秒";
         var seedText = _session.UseSameSeed ? "同随机种子" : "独立随机种子";
@@ -295,7 +298,7 @@ public sealed partial class LanLobbyController : Control
         foreach (var room in rooms)
         {
             var card = new PanelContainer();
-            card.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, ThemePalette.Border, 1, 10));
+            card.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 8, contentPadY: 6));
             var margin = new MarginContainer();
             margin.AddThemeConstantOverride("margin_left", 18);
             margin.AddThemeConstantOverride("margin_right", 18);
@@ -349,22 +352,25 @@ public sealed partial class LanLobbyController : Control
 
     private void BuildUi()
     {
-        var bg = new ColorRect { Color = ThemePalette.Background };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
+        var bg = ArcadeTheme.CreateArcadeBackground(isGameplay: false);
         AddChild(bg);
 
         var root = new VBoxContainer();
         root.SetAnchorsPreset(LayoutPreset.FullRect);
-        root.AddThemeConstantOverride("separation", 12);
+        root.AddThemeConstantOverride("separation", 10);
         AddChild(root);
 
-        // Top Bar
+        // Top Bar wrapped in subtle translucent indigo glass header strip
+        var topStrip = new PanelContainer();
+        topStrip.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(14, 18, 48, 178), ThemePalette.BorderAccent with { A = 0.28f }, 1, 0));
+        root.AddChild(topStrip);
+
         var topMargin = new MarginContainer();
         topMargin.AddThemeConstantOverride("margin_left", 24);
         topMargin.AddThemeConstantOverride("margin_right", 24);
-        topMargin.AddThemeConstantOverride("margin_top", 14);
-        topMargin.AddThemeConstantOverride("margin_bottom", 4);
-        root.AddChild(topMargin);
+        topMargin.AddThemeConstantOverride("margin_top", 10);
+        topMargin.AddThemeConstantOverride("margin_bottom", 10);
+        topStrip.AddChild(topMargin);
 
         var topBar = new HBoxContainer();
         topBar.AddThemeConstantOverride("separation", 16);
@@ -382,8 +388,7 @@ public sealed partial class LanLobbyController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        title.AddThemeFontSizeOverride("font_size", 28);
-        title.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(title, 28, ThemePalette.AccentGold, outlineSize: 4);
         topBar.AddChild(title);
 
         _localIpsLabel = new Label
@@ -392,8 +397,7 @@ public sealed partial class LanLobbyController : Control
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _localIpsLabel.AddThemeFontSizeOverride("font_size", 17);
-        _localIpsLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_localIpsLabel, 17, ThemePalette.CounterCyan, outlineSize: 3);
         topBar.AddChild(_localIpsLabel);
 
         // Body Container
@@ -411,23 +415,22 @@ public sealed partial class LanLobbyController : Control
 
         // Left: Host Room Card
         var hostPanel = new PanelContainer { CustomMinimumSize = new Vector2(420f, 0f) };
-        hostPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 12));
+        hostPanel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 12, contentPadY: 12));
         _browseView.AddChild(hostPanel);
 
         var hm = new MarginContainer();
-        hm.AddThemeConstantOverride("margin_left", 24);
-        hm.AddThemeConstantOverride("margin_right", 24);
-        hm.AddThemeConstantOverride("margin_top", 20);
-        hm.AddThemeConstantOverride("margin_bottom", 20);
+        hm.AddThemeConstantOverride("margin_left", 16);
+        hm.AddThemeConstantOverride("margin_right", 16);
+        hm.AddThemeConstantOverride("margin_top", 12);
+        hm.AddThemeConstantOverride("margin_bottom", 12);
         hostPanel.AddChild(hm);
 
         var hv = new VBoxContainer();
-        hv.AddThemeConstantOverride("separation", 12);
+        hv.AddThemeConstantOverride("separation", 10);
         hm.AddChild(hv);
 
         var hostTitle = new Label { Text = "创建房间 (房主)" };
-        hostTitle.AddThemeFontSizeOverride("font_size", 24);
-        hostTitle.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.I));
+        ArcadeTheme.ApplyArcadeTextStyle(hostTitle, 24, ThemePalette.GetPieceColor(PieceType.I), outlineSize: 4);
         hv.AddChild(hostTitle);
 
         _nickEdit = AddLabeledInput(hv, "玩家昵称", "Player");
@@ -479,18 +482,18 @@ public sealed partial class LanLobbyController : Control
 
         // Right: Auto-discovery List + Manual IP Fallback
         var joinPanel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        joinPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 12));
+        joinPanel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 12, contentPadY: 12));
         _browseView.AddChild(joinPanel);
 
         var jm = new MarginContainer();
-        jm.AddThemeConstantOverride("margin_left", 24);
-        jm.AddThemeConstantOverride("margin_right", 24);
-        jm.AddThemeConstantOverride("margin_top", 20);
-        jm.AddThemeConstantOverride("margin_bottom", 20);
+        jm.AddThemeConstantOverride("margin_left", 16);
+        jm.AddThemeConstantOverride("margin_right", 16);
+        jm.AddThemeConstantOverride("margin_top", 12);
+        jm.AddThemeConstantOverride("margin_bottom", 12);
         joinPanel.AddChild(jm);
 
         var jv = new VBoxContainer();
-        jv.AddThemeConstantOverride("separation", 12);
+        jv.AddThemeConstantOverride("separation", 10);
         jm.AddChild(jv);
 
         var joinHeader = new HBoxContainer();
@@ -499,8 +502,7 @@ public sealed partial class LanLobbyController : Control
             Text = "局域网自动发现房间 (UDP 47888)",
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
-        joinTitle.AddThemeFontSizeOverride("font_size", 24);
-        joinTitle.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.2f));
+        ArcadeTheme.ApplyArcadeTextStyle(joinTitle, 24, ThemePalette.GetPieceColor(PieceType.T).Lightened(0.22f), outlineSize: 4);
         joinHeader.AddChild(joinTitle);
 
         var refreshBtn = ThemePalette.MakeStyledButton("刷新", ThemePalette.BorderAccent, 18);
@@ -556,29 +558,27 @@ public sealed partial class LanLobbyController : Control
         _roomView = new CenterContainer { Visible = false };
         bodyMargin.AddChild(_roomView);
 
-        var rPanel = new PanelContainer { CustomMinimumSize = new Vector2(960f, 540f) };
-        rPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 16));
-        _roomView.AddChild(rPanel);
+        _roomPanel = new PanelContainer { CustomMinimumSize = new Vector2(960f, 540f) };
+        _roomPanel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 16, contentPadY: 16));
+        _roomView.AddChild(_roomPanel);
 
         var rm = new MarginContainer();
-        rm.AddThemeConstantOverride("margin_left", 38);
-        rm.AddThemeConstantOverride("margin_right", 38);
-        rm.AddThemeConstantOverride("margin_top", 30);
-        rm.AddThemeConstantOverride("margin_bottom", 30);
-        rPanel.AddChild(rm);
+        rm.AddThemeConstantOverride("margin_left", 28);
+        rm.AddThemeConstantOverride("margin_right", 28);
+        rm.AddThemeConstantOverride("margin_top", 22);
+        rm.AddThemeConstantOverride("margin_bottom", 22);
+        _roomPanel.AddChild(rm);
 
         var rv = new VBoxContainer();
         rv.AddThemeConstantOverride("separation", 20);
         rm.AddChild(rv);
 
         _roomTitleLabel = new Label { Text = "房间", HorizontalAlignment = HorizontalAlignment.Center };
-        _roomTitleLabel.AddThemeFontSizeOverride("font_size", 32);
-        _roomTitleLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_roomTitleLabel, 32, Colors.White, outlineSize: 5);
         rv.AddChild(_roomTitleLabel);
 
         _roomMetaLabel = new Label { Text = "", HorizontalAlignment = HorizontalAlignment.Center };
-        _roomMetaLabel.AddThemeFontSizeOverride("font_size", 20);
-        _roomMetaLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_roomMetaLabel, 20, ThemePalette.CounterCyan, outlineSize: 3);
         rv.AddChild(_roomMetaLabel);
 
         var cardsRow = new HBoxContainer();
@@ -636,7 +636,7 @@ public sealed partial class LanLobbyController : Control
     private static (Label NameLabel, Label ReadyLabel) AddPlayerSlotCard(HBoxContainer parent, string slotTitle, Color accent)
     {
         var panel = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark, accent, 2, 12));
+        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(12, 16, 40, 220), accent, 2, 12));
         parent.AddChild(panel);
 
         var vb = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -644,13 +644,11 @@ public sealed partial class LanLobbyController : Control
         panel.AddChild(vb);
 
         var header = new Label { Text = slotTitle, HorizontalAlignment = HorizontalAlignment.Center };
-        header.AddThemeFontSizeOverride("font_size", 19);
-        header.AddThemeColorOverride("font_color", accent);
+        ArcadeTheme.ApplyArcadeTextStyle(header, 19, accent, outlineSize: 3);
         vb.AddChild(header);
 
         var nameLbl = new Label { Text = "--", HorizontalAlignment = HorizontalAlignment.Center };
-        nameLbl.AddThemeFontSizeOverride("font_size", 30);
-        nameLbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(nameLbl, 30, Colors.White, outlineSize: 4);
         vb.AddChild(nameLbl);
 
         var readyLbl = new Label { Text = "未准备", HorizontalAlignment = HorizontalAlignment.Center };

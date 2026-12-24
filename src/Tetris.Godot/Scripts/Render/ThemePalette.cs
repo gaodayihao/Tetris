@@ -170,7 +170,7 @@ public static class ThemePalette
             btn.AddThemeConstantOverride("h_separation", 12);
         }
 
-        ArcadeTheme.ApplyArcadeTextStyle(btn, fontSize, Colors.White, outlineSize: fontSize >= 22 ? 4 : 3);
+        ArcadeTheme.ApplyArcadeTextStyle(btn, fontSize, Colors.White, outlineSize: fontSize >= 22 ? 4 : fontSize >= 20 ? 3 : 2);
         btn.AddThemeColorOverride("font_hover_color", Colors.White);
         btn.AddThemeColorOverride("font_pressed_color", Color.Color8(255, 246, 200));
         btn.AddThemeColorOverride("font_disabled_color", TextMuted with { A = 0.7f });

@@ -74,6 +74,9 @@ public sealed partial class TSpinPracticeController : Control
     private Button _nextLevelBtn = null!;
 
     private Control _failOverlay = null!;
+    private PanelContainer _winPanel = null!;
+    private PanelContainer _failPanel = null!;
+    private TextureRect _bgRect = null!;
     private Label _failBody = null!;
 
     public override void _Ready()
@@ -81,6 +84,7 @@ public sealed partial class TSpinPracticeController : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         _settings = SettingsStore.Load();
         _records = RecordsStore.Load();
+        ArcadeTheme.ApplySettings(_settings);
 
         _audio = new AudioController { Name = "AudioController" };
         AddChild(_audio);
@@ -113,8 +117,13 @@ public sealed partial class TSpinPracticeController : Control
         _settingsPanel.SettingsChanged += s =>
         {
             _settings = s;
+            ArcadeTheme.ApplySettings(s);
             _audio.ApplySettings(s);
             _input.ApplySettings(s);
+            ArcadeTheme.UpdateBackgroundShader(_bgRect, 0f);
+            _boardRenderer.QueueRedraw();
+            _holdPreview.QueueRedraw();
+            _nextPreview.QueueRedraw();
             ApplyInputLayout();
         };
         _settingsPanel.Closed += SyncInputEnabled;
@@ -543,6 +552,7 @@ public sealed partial class TSpinPracticeController : Control
         _winSummary.Text = $"{_session.Level.Title}\n{_session.LastSummaryText}";
         _nextLevelBtn.Visible = !isAllDone;
         _winOverlay.Visible = true;
+        ArcadeTheme.AnimateModalPopIn(_winPanel);
     }
 
     private void OnLevelFailed(string reason)
@@ -558,6 +568,7 @@ public sealed partial class TSpinPracticeController : Control
 
         _failBody.Text = $"{reason}\n\n提示: {_session.Level.HintText}";
         _failOverlay.Visible = true;
+        ArcadeTheme.AnimateModalPopIn(_failPanel);
     }
 
     private void SyncInputEnabled()
@@ -722,9 +733,8 @@ public sealed partial class TSpinPracticeController : Control
 
     private void BuildUi()
     {
-        var bg = new ColorRect { Color = ThemePalette.Background };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
+        _bgRect = ArcadeTheme.CreateArcadeBackground(isGameplay: true);
+        AddChild(_bgRect);
 
         BuildSelectView();
         BuildPlayView();
@@ -735,15 +745,19 @@ public sealed partial class TSpinPracticeController : Control
     {
         _selectView = new VBoxContainer();
         _selectView.SetAnchorsPreset(LayoutPreset.FullRect);
-        ((VBoxContainer)_selectView).AddThemeConstantOverride("separation", 12);
+        ((VBoxContainer)_selectView).AddThemeConstantOverride("separation", 10);
         AddChild(_selectView);
+
+        var topStrip = new PanelContainer();
+        topStrip.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(14, 18, 48, 178), ThemePalette.BorderAccent with { A = 0.28f }, 1, 0));
+        _selectView.AddChild(topStrip);
 
         var topMargin = new MarginContainer();
         topMargin.AddThemeConstantOverride("margin_left", 24);
         topMargin.AddThemeConstantOverride("margin_right", 24);
-        topMargin.AddThemeConstantOverride("margin_top", 14);
-        topMargin.AddThemeConstantOverride("margin_bottom", 4);
-        _selectView.AddChild(topMargin);
+        topMargin.AddThemeConstantOverride("margin_top", 10);
+        topMargin.AddThemeConstantOverride("margin_bottom", 10);
+        topStrip.AddChild(topMargin);
 
         var topBar = new HBoxContainer();
         topBar.AddThemeConstantOverride("separation", 16);
@@ -765,8 +779,7 @@ public sealed partial class TSpinPracticeController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        title.AddThemeFontSizeOverride("font_size", 28);
-        title.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.T).Lightened(0.25f));
+        ArcadeTheme.ApplyArcadeTextStyle(title, 28, ThemePalette.GetPieceColor(PieceType.T).Lightened(0.28f), outlineSize: 4);
         topBar.AddChild(title);
 
         _progressLabel = new Label
@@ -775,8 +788,7 @@ public sealed partial class TSpinPracticeController : Control
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _progressLabel.AddThemeFontSizeOverride("font_size", 19);
-        _progressLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(_progressLabel, 20, ThemePalette.AccentGold, outlineSize: 3);
         topBar.AddChild(_progressLabel);
 
         var bodyMargin = new MarginContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -807,12 +819,16 @@ public sealed partial class TSpinPracticeController : Control
         AddChild(root);
         _playView = root;
 
+        var topStrip = new PanelContainer();
+        topStrip.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(14, 18, 48, 175), ThemePalette.BorderAccent with { A = 0.28f }, 1, 0));
+        root.AddChild(topStrip);
+
         var topMargin = new MarginContainer();
         topMargin.AddThemeConstantOverride("margin_left", 24);
         topMargin.AddThemeConstantOverride("margin_right", 24);
-        topMargin.AddThemeConstantOverride("margin_top", 10);
-        topMargin.AddThemeConstantOverride("margin_bottom", 4);
-        root.AddChild(topMargin);
+        topMargin.AddThemeConstantOverride("margin_top", 8);
+        topMargin.AddThemeConstantOverride("margin_bottom", 8);
+        topStrip.AddChild(topMargin);
 
         var topBar = new HBoxContainer();
         topBar.AddThemeConstantOverride("separation", 12);
@@ -830,8 +846,7 @@ public sealed partial class TSpinPracticeController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _levelTitleLabel.AddThemeFontSizeOverride("font_size", 23);
-        _levelTitleLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_levelTitleLabel, 24, Colors.White, outlineSize: 4);
         topBar.AddChild(_levelTitleLabel);
 
         _inputModeLabel = new Label
@@ -841,8 +856,7 @@ public sealed partial class TSpinPracticeController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _inputModeLabel.AddThemeFontSizeOverride("font_size", 16);
-        _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(_inputModeLabel, 16, ThemePalette.TextMuted, outlineSize: 2);
         topBar.AddChild(_inputModeLabel);
 
         _demoBtn = ThemePalette.MakeStyledButton("看演示", ThemePalette.AccentGold, 18);
@@ -909,12 +923,12 @@ public sealed partial class TSpinPracticeController : Control
         playArea.AddChild(_topLeft);
 
         var objPanel = new PanelContainer { CustomMinimumSize = new Vector2(246f, 0f) };
-        objPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 10));
+        objPanel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 12, contentPadY: 10));
         var objMargin = new MarginContainer();
-        objMargin.AddThemeConstantOverride("margin_left", 14);
-        objMargin.AddThemeConstantOverride("margin_right", 14);
-        objMargin.AddThemeConstantOverride("margin_top", 10);
-        objMargin.AddThemeConstantOverride("margin_bottom", 10);
+        objMargin.AddThemeConstantOverride("margin_left", 8);
+        objMargin.AddThemeConstantOverride("margin_right", 8);
+        objMargin.AddThemeConstantOverride("margin_top", 6);
+        objMargin.AddThemeConstantOverride("margin_bottom", 6);
         objPanel.AddChild(objMargin);
 
         var ov = new VBoxContainer();
@@ -922,8 +936,7 @@ public sealed partial class TSpinPracticeController : Control
         objMargin.AddChild(ov);
 
         _goalBadgeLabel = new Label { Text = "入门" };
-        _goalBadgeLabel.AddThemeFontSizeOverride("font_size", 14);
-        _goalBadgeLabel.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(_goalBadgeLabel, 14, ThemePalette.AccentGold, outlineSize: 2);
         ov.AddChild(_goalBadgeLabel);
 
         _goalTextLabel = new Label
@@ -931,13 +944,11 @@ public sealed partial class TSpinPracticeController : Control
             Text = "",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        _goalTextLabel.AddThemeFontSizeOverride("font_size", 17);
-        _goalTextLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_goalTextLabel, 17, Colors.White, outlineSize: 3);
         ov.AddChild(_goalTextLabel);
 
         _piecesLeftLabel = new Label { Text = "剩余方块: 1 / 1" };
-        _piecesLeftLabel.AddThemeFontSizeOverride("font_size", 15);
-        _piecesLeftLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_piecesLeftLabel, 15, ThemePalette.CounterCyan, outlineSize: 2);
         ov.AddChild(_piecesLeftLabel);
 
         _hintLabel = new Label
@@ -946,8 +957,7 @@ public sealed partial class TSpinPracticeController : Control
             Visible = true,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        _hintLabel.AddThemeFontSizeOverride("font_size", 15);
-        _hintLabel.AddThemeColorOverride("font_color", ThemePalette.WarnYellow);
+        ArcadeTheme.ApplyArcadeTextStyle(_hintLabel, 15, ThemePalette.WarnYellow, outlineSize: 2);
         ov.AddChild(_hintLabel);
         _topLeft.AddChild(objPanel);
 
@@ -968,7 +978,7 @@ public sealed partial class TSpinPracticeController : Control
         };
         _demoBanner.AddThemeStyleboxOverride(
             "panel",
-            ThemePalette.MakePanelStyle(ThemePalette.PanelBgDark with { A = 0.92f }, ThemePalette.AccentGold, 2, 12));
+            ThemePalette.MakeFlatPanelStyle(Color.Color8(14, 18, 48, 232), ThemePalette.AccentGold, 2, 12));
         var demoBannerMargin = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         demoBannerMargin.AddThemeConstantOverride("margin_left", 18);
         demoBannerMargin.AddThemeConstantOverride("margin_right", 18);
@@ -996,14 +1006,13 @@ public sealed partial class TSpinPracticeController : Control
     private void BuildModals()
     {
         // Win Modal
-        _winOverlay = MakeOverlayBase(ThemePalette.AccentGold, out var winBox, out _winTitle, "通关!");
+        _winOverlay = MakeOverlayBase(ThemePalette.AccentGold, out var winBox, out _winPanel, out _winTitle, "通关!", "clear");
         _winSummary = new Label
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        _winSummary.AddThemeFontSizeOverride("font_size", 22);
-        _winSummary.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_winSummary, 22, Colors.White, outlineSize: 3);
         winBox.AddChild(_winSummary);
 
         var winBtnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -1026,14 +1035,13 @@ public sealed partial class TSpinPracticeController : Control
         winBtnRow.AddChild(winBackBtn);
 
         // Fail Modal
-        _failOverlay = MakeOverlayBase(ThemePalette.DangerRed, out var failBox, out _, "未过关");
+        _failOverlay = MakeOverlayBase(ThemePalette.DangerRed, out var failBox, out _failPanel, out _, "未过关", "ko");
         _failBody = new Label
         {
             HorizontalAlignment = HorizontalAlignment.Center,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
-        _failBody.AddThemeFontSizeOverride("font_size", 21);
-        _failBody.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_failBody, 21, Colors.White, outlineSize: 3);
         failBox.AddChild(_failBody);
 
         var failBtnRow = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
@@ -1056,13 +1064,13 @@ public sealed partial class TSpinPracticeController : Control
         failBtnRow.AddChild(failBackBtn);
     }
 
-    private Control MakeOverlayBase(Color accent, out VBoxContainer box, out Label titleLbl, string title)
+    private Control MakeOverlayBase(Color accent, out VBoxContainer box, out PanelContainer panel, out Label titleLbl, string title, string badgeKey)
     {
         var overlay = new Control { Visible = false };
         overlay.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
 
-        var dim = new ColorRect { Color = new Color(0f, 0f, 0f, 0.74f) };
+        var dim = new ColorRect { Color = new Color(0.03f, 0.04f, 0.14f, 0.74f) };
         dim.SetAnchorsPreset(LayoutPreset.FullRect);
         overlay.AddChild(dim);
 
@@ -1070,28 +1078,40 @@ public sealed partial class TSpinPracticeController : Control
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         overlay.AddChild(center);
 
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(680f, 420f) };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, accent, 2, 16));
+        panel = new PanelContainer { CustomMinimumSize = new Vector2(680f, 440f) };
+        panel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 16, contentPadY: 16));
         center.AddChild(panel);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 36);
-        margin.AddThemeConstantOverride("margin_right", 36);
-        margin.AddThemeConstantOverride("margin_top", 28);
-        margin.AddThemeConstantOverride("margin_bottom", 28);
+        margin.AddThemeConstantOverride("margin_left", 28);
+        margin.AddThemeConstantOverride("margin_right", 28);
+        margin.AddThemeConstantOverride("margin_top", 22);
+        margin.AddThemeConstantOverride("margin_bottom", 22);
         panel.AddChild(margin);
 
         box = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        box.AddThemeConstantOverride("separation", 20);
+        box.AddThemeConstantOverride("separation", 16);
         margin.AddChild(box);
+
+        var badgeTex = ArcadeTheme.GetResultBadge(badgeKey);
+        if (badgeTex is not null)
+        {
+            box.AddChild(new TextureRect
+            {
+                Texture = badgeTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                CustomMinimumSize = new Vector2(0f, 108f),
+                MouseFilter = MouseFilterEnum.Ignore,
+            });
+        }
 
         titleLbl = new Label
         {
             Text = title,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        titleLbl.AddThemeFontSizeOverride("font_size", 36);
-        titleLbl.AddThemeColorOverride("font_color", accent);
+        ArcadeTheme.ApplyArcadeTextStyle(titleLbl, 34, accent, outlineSize: 5);
         box.AddChild(titleLbl);
 
         return overlay;
