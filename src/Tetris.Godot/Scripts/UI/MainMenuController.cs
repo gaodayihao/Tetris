@@ -2,6 +2,7 @@ using Godot;
 using Tetris.Core.Model;
 using Tetris.Core.Practice;
 using Tetris.Godot.Audio;
+using Tetris.Godot.GameInput;
 using Tetris.Godot.Persistence;
 using Tetris.Godot.Render;
 
@@ -25,6 +26,7 @@ public sealed partial class MainMenuController : Control
         _settings = SettingsStore.Load();
         _records = RecordsStore.Load();
         ArcadeTheme.ApplySettings(_settings);
+        GravityOrientationController.EnsureAttached(GetTree(), _settings);
 
         _audio = new AudioController { Name = "AudioController" };
         AddChild(_audio);

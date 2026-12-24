@@ -14,6 +14,7 @@ public sealed class SettingsData
     public bool ForceShowVirtualPad { get; set; }
     public bool UseClassicBlockSkin { get; set; }
     public bool SimpleEffectsMode { get; set; }
+    public bool AutoRotateLandscape { get; set; } = true;
     public string PlayerName { get; set; } = "Player";
 
     // Customizable mobile layout settings (AOT-safe)

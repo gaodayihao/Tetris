@@ -24,6 +24,11 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
+[input_devices]
+
+sensors/enable_gravity=true
+sensors/enable_accelerometer=true
+
 [dotnet]
 
 project/assembly_name="Tetris.Godot"

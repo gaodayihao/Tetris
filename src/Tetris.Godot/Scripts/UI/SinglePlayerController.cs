@@ -56,6 +56,7 @@ public sealed partial class SinglePlayerController : Control
         _settings = SettingsStore.Load();
         _records = RecordsStore.Load();
         ArcadeTheme.ApplySettings(_settings);
+        GravityOrientationController.EnsureAttached(GetTree(), _settings);
 
         _audio = new AudioController { Name = "AudioController" };
         AddChild(_audio);

@@ -264,13 +264,13 @@ src/
 - **无尽马拉松（Marathon）**：起始 Level 1，每消 10 行升 1 级，直至 Top-Out。记录并持久化最高分、最高行数、最高等级、T-Spin 总数、最佳 PPS。
 - **40 行竞速（40L Sprint）**：固定 Level 1 重力，累计消除行数 `>= 40` 瞬间结算成功。记录并持久化最佳用时（毫秒）及对应 PPS（已落块数 / 秒数）。
 - **重开与暂停**：单人模式支持暂停（Esc / 手柄 Start / 顶部暂停按钮）与一键重开（R 键 / 菜单按钮）。
-- **本地存档**：保存至 `user://records.json` 与 `user://settings.json`（含 DAS/ARR/SDF、`BgmVolume`/`SfxVolume`/`BgmMuted`/`SfxMuted`、键位与虚拟按键开关偏好、`UseClassicBlockSkin` 经典极简方块皮肤、`SimpleEffectsMode` 简洁特效/省电模式），均使用 AOT 安全序列化。
+- **本地存档**：保存至 `user://records.json` 与 `user://settings.json`（含 DAS/ARR/SDF、`BgmVolume`/`SfxVolume`/`BgmMuted`/`SfxMuted`、键位与虚拟按键开关偏好、`UseClassicBlockSkin` 经典极简方块皮肤、`SimpleEffectsMode` 简洁特效/省电模式、`AutoRotateLandscape` 重力自动翻转横屏），均使用 AOT 安全序列化。
 
 ## 6. UI 布局、多端输入与视听规格（R5、R6）
 
 ### 6.1 统一横屏布局（1280×720 基准）
 
-Godot 窗口拉伸模式统一为 `canvas_items` + `expand`，PC 与 Android 均锁横屏。
+Godot 窗口拉伸模式统一为 `canvas_items` + `expand`，PC 与 Android 均锁横屏。Android 端默认开启游戏内重力感应自动翻转横屏（`AutoRotateLandscape`，滞回阈值 + 0.35s 防抖 + 平放保护，通过显式 `DisplayServer.ScreenSetOrientation` 切换 `Landscape` / `ReverseLandscape`，系统锁定竖屏时仍可随充电/手柄方向自动翻转；设置面板可关闭）。
 
 **1v1 对战（Android 无手柄 / 触控模式）：**
 

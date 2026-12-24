@@ -26,6 +26,7 @@ public partial class Startup : Control
         }
         else
         {
+            GameInput.GravityOrientationController.EnsureAttached(GetTree(), Persistence.SettingsStore.Load());
             GD.Print("TETRIS READY");
             GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://Scenes/MainMenu.tscn");
         }

@@ -1,4 +1,5 @@
 using Godot;
+using Tetris.Godot.GameInput;
 using Tetris.Godot.Persistence;
 using Tetris.Godot.Render;
 
@@ -17,6 +18,7 @@ public sealed partial class SettingsPanel : Control
     private CheckButton _forcePad = null!;
     private CheckButton _classicSkin = null!;
     private CheckButton _simpleEffects = null!;
+    private CheckButton _autoRotateLandscape = null!;
     private PanelContainer _panel = null!;
     private LayoutCustomizeOverlay _layoutOverlay = null!;
     private Label _bgmVal = null!;
@@ -154,6 +156,13 @@ public sealed partial class SettingsPanel : Control
             EmitChanged();
         });
 
+        _autoRotateLandscape = AddToggleRow(vbox, "重力自动翻转横屏 (锁定竖屏时生效)", on =>
+        {
+            _settings.AutoRotateLandscape = on;
+            GravityOrientationController.ApplySettings(_settings);
+            EmitChanged();
+        });
+
         var layoutBtnRow = new HBoxContainer();
         layoutBtnRow.AddThemeConstantOverride("separation", 14);
         vbox.AddChild(layoutBtnRow);
@@ -221,6 +230,7 @@ public sealed partial class SettingsPanel : Control
         _forcePad.SetPressedNoSignal(settings.ForceShowVirtualPad);
         _classicSkin.SetPressedNoSignal(settings.UseClassicBlockSkin);
         _simpleEffects.SetPressedNoSignal(settings.SimpleEffectsMode);
+        _autoRotateLandscape.SetPressedNoSignal(settings.AutoRotateLandscape);
         Visible = true;
         ArcadeTheme.AnimateModalPopIn(_panel);
     }
@@ -228,6 +238,7 @@ public sealed partial class SettingsPanel : Control
     private void EmitChanged()
     {
         ArcadeTheme.ApplySettings(_settings);
+        GravityOrientationController.ApplySettings(_settings);
         SettingsStore.Save(_settings);
         SettingsChanged?.Invoke(_settings);
     }
