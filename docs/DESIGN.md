@@ -28,7 +28,7 @@
 
 - 不做公网匹配服务器、账号系统、排位 Elo 或强退扣分。
 - 一期 UI 仅做 1v1 对战画面（协议字段保留 `PlayerId` 供后续扩展 2–4 人）。
-- 不做第三方美术贴图资源与复杂骨骼动画；视觉与音效全部纯程序化生成。
+- 不做复杂骨骼动画与重型 3D 渲染；UI 视觉采用 AI 辅助生成的 2D 精绘贴图集（现代日系街机风）+ 轻量开源字体 + Godot 2D Shader 演出，音效与 BGM 仍为纯程序化合成。
 - 不做断线重连后对局恢复；一期联机断线超过超时阈值即判负并可一键返回大厅或重开。
 
 ## 2. 技术栈与分层架构
@@ -264,7 +264,7 @@ src/
 - **无尽马拉松（Marathon）**：起始 Level 1，每消 10 行升 1 级，直至 Top-Out。记录并持久化最高分、最高行数、最高等级、T-Spin 总数、最佳 PPS。
 - **40 行竞速（40L Sprint）**：固定 Level 1 重力，累计消除行数 `>= 40` 瞬间结算成功。记录并持久化最佳用时（毫秒）及对应 PPS（已落块数 / 秒数）。
 - **重开与暂停**：单人模式支持暂停（Esc / 手柄 Start / 顶部暂停按钮）与一键重开（R 键 / 菜单按钮）。
-- **本地存档**：保存至 `user://records.json` 与 `user://settings.json`（含 DAS/ARR/SDF、`BgmVolume`/`SfxVolume`/`BgmMuted`/`SfxMuted`、键位与虚拟按键开关偏好），均使用 AOT 安全序列化。
+- **本地存档**：保存至 `user://records.json` 与 `user://settings.json`（含 DAS/ARR/SDF、`BgmVolume`/`SfxVolume`/`BgmMuted`/`SfxMuted`、键位与虚拟按键开关偏好、`UseClassicBlockSkin` 经典极简方块皮肤、`SimpleEffectsMode` 简洁特效/省电模式），均使用 AOT 安全序列化。
 
 ## 6. UI 布局、多端输入与视听规格（R5、R6）
 
@@ -338,13 +338,18 @@ Godot 窗口拉伸模式统一为 `canvas_items` + `expand`，PC 与 Android 均
   - `ARR`（Auto Repeat Rate）：默认 `33ms`（可调范围 `0–100ms`，`0ms` 为瞬移到底）。
   - `SDF`（Soft Drop Factor）：默认 `20×`（可选 `5× / 10× / 20× / ∞瞬降`）。
 
-### 6.5 程序化视觉与音效
+### 6.5 视觉主题、动态特效与音效
 
-- 视觉主题：Modern Dark（深蓝灰背景 + 低饱和网格线 + 方块高饱和发光内边框 + 轻微倒角）。
-- 反馈特效：
+- **视觉主题（Modern Japanese Arcade）**：活力电光蓝紫主调（参考 *Puyo Puyo Tetris*），主菜单/大厅绚丽动感，对局中央棋盘区保持深午夜半透明高对比底确保竞技清晰度。
+  - 2D 贴图资产位于 `src/Tetris.Godot/Assets/UI/`（主菜单/对局背景、立体 `TETRIS` Logo、8 色高光果冻方块图集、九宫格高光按钮/毛玻璃面板/触控键帽、4 个模式图标、`VICTORY!` / `CLEAR!` / `KO!` 结算徽章）。
+  - 开源字体位于 `src/Tetris.Godot/Assets/Fonts/`（Fredoka 可变粗圆体 + ZCOOL KuaiLe 站酷快乐体，均 SIL OFL 1.1，总计约 1.67 MB），配深靛蓝粗描边提升可读性。
+  - 设置面板提供**经典极简方块皮肤**开关（`UseClassicBlockSkin`，可随时切回原版程序化方块）与**简洁特效 / 省电模式**开关（`SimpleEffectsMode`，关闭动态背景 Shader、按钮弹性动画与消行爆裂粒子）。
+- **动态背景与 UI 反馈特效**：
+  - 轻量化 `arcade_bg.gdshader`（兼容 `gl_compatibility`）：缓慢斜向流光扫过、星尘微粒闪烁，并与 R15 濒危状态联动在舞台边缘泛起红色警报脉冲。
+  - 按钮悬停/按压微缩放 Tween 与弹窗弹出动画（省电模式下自动关闭）。
   - Hard Drop 垂直拖影残光。
-  - 消行白色高亮闪烁（短促 `~120ms`，不阻塞核心逻辑或仅做纯视觉残影）。
-  - `T-SPIN!` / `T-SPIN MINI!` / `TETRIS!` / `BACK-TO-BACK` / `COMBO ×N` / `PERFECT CLEAR!` 飘字。
+  - 消行白色高亮闪烁（短促 `~120ms`，不阻塞核心逻辑）+ 横向扫光解散 + 彩色星芒/光片爆裂粒子（按消行数 / Tetris / T-Spin / PC 递增规模）。
+  - `T-SPIN!` / `T-SPIN MINI!` / `TETRIS!` / `BACK-TO-BACK` / `COMBO ×N` / `PERFECT CLEAR!` 粗描边弹跳街机飘字。
   - Hard Drop / 垃圾行顶起 / KO 微震动。
 - 程序化音效（`AudioStreamGenerator` 或启动时预生成 `AudioStreamWav` PCM 缓冲）：移动、旋转、软降、硬降、锁定、暂存、普通消行、Tetris、T-Spin、B2B、随 Combo 音高递升的连击音、垃圾行来袭警报、垃圾行顶起、KO 结算。
 - **背景音乐（FC 8-bit 芯片音乐合成）**：

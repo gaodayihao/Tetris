@@ -39,7 +39,11 @@ public sealed partial class SinglePlayerController : Control
     private Label _bestVal = null!;
 
     private Control _pauseOverlay = null!;
+    private PanelContainer _pausePanel = null!;
     private Control _resultOverlay = null!;
+    private PanelContainer _resultPanel = null!;
+    private TextureRect _resultBadgeRect = null!;
+    private TextureRect _bgRect = null!;
     private Label _resultTitle = null!;
     private Label _resultBody = null!;
 
@@ -51,6 +55,7 @@ public sealed partial class SinglePlayerController : Control
         SetAnchorsPreset(LayoutPreset.FullRect);
         _settings = SettingsStore.Load();
         _records = RecordsStore.Load();
+        ArcadeTheme.ApplySettings(_settings);
 
         _audio = new AudioController { Name = "AudioController" };
         AddChild(_audio);
@@ -83,8 +88,13 @@ public sealed partial class SinglePlayerController : Control
         _settingsPanel.SettingsChanged += s =>
         {
             _settings = s;
+            ArcadeTheme.ApplySettings(s);
             _audio.ApplySettings(s);
             _input.ApplySettings(s);
+            ArcadeTheme.UpdateBackgroundShader(_bgRect, GetNormalizedDangerLevel());
+            _boardRenderer.QueueRedraw();
+            _holdPreview.QueueRedraw();
+            _nextPreview.QueueRedraw();
             ApplyInputLayout();
         };
         _settingsPanel.Closed += () =>
@@ -224,9 +234,17 @@ public sealed partial class SinglePlayerController : Control
             || _game.IsNextSpawnBlocked()
             || (_game.Mode == GameMode.Marathon && _game.Level >= 10);
         _audio.SetDangerTempo(fastTempo);
+        ArcadeTheme.UpdateBackgroundShader(_bgRect, GetNormalizedDangerLevel());
 
         RefreshHud();
     }
+
+    private float GetNormalizedDangerLevel() => _boardRenderer.CurrentDangerLevel switch
+    {
+        2 => 1.0f,
+        1 => 0.55f,
+        _ => 0f,
+    };
 
     internal TetrisGame CurrentGame => _game;
 
@@ -418,6 +436,10 @@ public sealed partial class SinglePlayerController : Control
         }
 
         _resultOverlay.Visible = true;
+        var badgeTex = ArcadeTheme.GetResultBadge(isWin ? "clear" : "ko");
+        _resultBadgeRect.Texture = badgeTex;
+        _resultBadgeRect.Visible = badgeTex is not null;
+        ArcadeTheme.AnimateModalPopIn(_resultPanel);
         SyncInputEnabled();
         RefreshHud();
     }
@@ -426,6 +448,11 @@ public sealed partial class SinglePlayerController : Control
     {
         _paused = !_paused;
         _pauseOverlay.Visible = _paused;
+        if (_paused)
+        {
+            ArcadeTheme.AnimateModalPopIn(_pausePanel);
+        }
+
         _audio.SetPaused(_paused);
         SyncInputEnabled();
     }
@@ -511,22 +538,25 @@ public sealed partial class SinglePlayerController : Control
 
     private void BuildUi()
     {
-        var bg = new ColorRect { Color = ThemePalette.Background };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
+        _bgRect = ArcadeTheme.CreateArcadeBackground(isGameplay: true);
+        AddChild(_bgRect);
 
         var root = new VBoxContainer();
         root.SetAnchorsPreset(LayoutPreset.FullRect);
         root.AddThemeConstantOverride("separation", 8);
         AddChild(root);
 
-        // Top Bar
+        // Top Bar wrapped in subtle translucent indigo glass header strip
+        var topStrip = new PanelContainer();
+        topStrip.AddThemeStyleboxOverride("panel", ThemePalette.MakeFlatPanelStyle(Color.Color8(14, 18, 48, 175), ThemePalette.BorderAccent with { A = 0.28f }, 1, 0));
+        root.AddChild(topStrip);
+
         var topMargin = new MarginContainer();
         topMargin.AddThemeConstantOverride("margin_left", 24);
         topMargin.AddThemeConstantOverride("margin_right", 24);
-        topMargin.AddThemeConstantOverride("margin_top", 10);
-        topMargin.AddThemeConstantOverride("margin_bottom", 4);
-        root.AddChild(topMargin);
+        topMargin.AddThemeConstantOverride("margin_top", 8);
+        topMargin.AddThemeConstantOverride("margin_bottom", 8);
+        topStrip.AddChild(topMargin);
 
         var topBar = new HBoxContainer();
         topBar.AddThemeConstantOverride("separation", 12);
@@ -548,8 +578,7 @@ public sealed partial class SinglePlayerController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _modeTitle.AddThemeFontSizeOverride("font_size", 24);
-        _modeTitle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_modeTitle, 25, Colors.White, outlineSize: 4);
         topBar.AddChild(_modeTitle);
 
         _inputModeLabel = new Label
@@ -559,19 +588,17 @@ public sealed partial class SinglePlayerController : Control
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _inputModeLabel.AddThemeFontSizeOverride("font_size", 17);
-        _inputModeLabel.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(_inputModeLabel, 17, ThemePalette.TextMuted, outlineSize: 3);
         topBar.AddChild(_inputModeLabel);
 
         _timerLabel = new Label
         {
             Text = "00:00.00",
-            CustomMinimumSize = new Vector2(124f, 0f),
+            CustomMinimumSize = new Vector2(130f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _timerLabel.AddThemeFontSizeOverride("font_size", 23);
-        _timerLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_timerLabel, 24, ThemePalette.CounterCyan, outlineSize: 4);
         topBar.AddChild(_timerLabel);
 
         var pauseBtn = ThemePalette.MakeStyledButton("暂停", ThemePalette.BorderAccent, 18);
@@ -663,7 +690,7 @@ public sealed partial class SinglePlayerController : Control
         AddChild(_virtualPad);
 
         // Pause Overlay
-        _pauseOverlay = BuildModalOverlay(out var pv, "已暂停", ThemePalette.CounterCyan);
+        _pauseOverlay = BuildModalOverlay(out var pv, out _pausePanel, "已暂停", ThemePalette.CounterCyan);
         var resumeBtn = ThemePalette.MakeStyledButton("继续游戏", ThemePalette.BorderAccent, 23);
         resumeBtn.CustomMinimumSize = new Vector2(280f, 58f);
         resumeBtn.Pressed += TogglePause;
@@ -689,13 +716,23 @@ public sealed partial class SinglePlayerController : Control
         pv.AddChild(pauseMenuBtn);
 
         // Result Overlay
-        _resultOverlay = BuildModalOverlay(out var resBox, "GAME OVER", ThemePalette.DangerRed, out _resultTitle);
+        _resultOverlay = BuildModalOverlay(out var resBox, out _resultPanel, "GAME OVER", ThemePalette.DangerRed, out _resultTitle);
+        _resultBadgeRect = new TextureRect
+        {
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            CustomMinimumSize = new Vector2(0f, 108f),
+            Visible = false,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        resBox.AddChild(_resultBadgeRect);
+        resBox.MoveChild(_resultBadgeRect, 0);
+
         _resultBody = new Label
         {
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        _resultBody.AddThemeFontSizeOverride("font_size", 22);
-        _resultBody.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_resultBody, 22, ThemePalette.TextPrimary, outlineSize: 3);
         resBox.AddChild(_resultBody);
 
         var retryBtn = ThemePalette.MakeStyledButton("再来一局 (R)", ThemePalette.GetPieceColor(PieceType.I), 23);
@@ -713,16 +750,16 @@ public sealed partial class SinglePlayerController : Control
         resBox.AddChild(resMenuBtn);
     }
 
-    private Control BuildModalOverlay(out VBoxContainer contentBox, string title, Color titleColor)
-        => BuildModalOverlay(out contentBox, title, titleColor, out _);
+    private Control BuildModalOverlay(out VBoxContainer contentBox, out PanelContainer panelContainer, string title, Color titleColor)
+        => BuildModalOverlay(out contentBox, out panelContainer, title, titleColor, out _);
 
-    private Control BuildModalOverlay(out VBoxContainer contentBox, string title, Color titleColor, out Label titleLabel)
+    private Control BuildModalOverlay(out VBoxContainer contentBox, out PanelContainer panelContainer, string title, Color titleColor, out Label titleLabel)
     {
         var overlay = new Control { Visible = false };
         overlay.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(overlay);
 
-        var dim = new ColorRect { Color = new Color(0f, 0f, 0f, 0.72f) };
+        var dim = new ColorRect { Color = new Color(0.03f, 0.04f, 0.14f, 0.72f) };
         dim.SetAnchorsPreset(LayoutPreset.FullRect);
         overlay.AddChild(dim);
 
@@ -730,19 +767,19 @@ public sealed partial class SinglePlayerController : Control
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         overlay.AddChild(center);
 
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(620f, 420f) };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, titleColor, 2, 14));
-        center.AddChild(panel);
+        panelContainer = new PanelContainer { CustomMinimumSize = new Vector2(620f, 440f) };
+        panelContainer.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 16, contentPadY: 16));
+        center.AddChild(panelContainer);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 36);
-        margin.AddThemeConstantOverride("margin_right", 36);
-        margin.AddThemeConstantOverride("margin_top", 28);
-        margin.AddThemeConstantOverride("margin_bottom", 28);
-        panel.AddChild(margin);
+        margin.AddThemeConstantOverride("margin_left", 28);
+        margin.AddThemeConstantOverride("margin_right", 28);
+        margin.AddThemeConstantOverride("margin_top", 22);
+        margin.AddThemeConstantOverride("margin_bottom", 22);
+        panelContainer.AddChild(margin);
 
         contentBox = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        contentBox.AddThemeConstantOverride("separation", 18);
+        contentBox.AddThemeConstantOverride("separation", 16);
         margin.AddChild(contentBox);
 
         titleLabel = new Label
@@ -750,8 +787,7 @@ public sealed partial class SinglePlayerController : Control
             Text = title,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        titleLabel.AddThemeFontSizeOverride("font_size", 36);
-        titleLabel.AddThemeColorOverride("font_color", titleColor);
+        ArcadeTheme.ApplyArcadeTextStyle(titleLabel, 34, titleColor, outlineSize: 5);
         contentBox.AddChild(titleLabel);
 
         return overlay;

@@ -43,31 +43,24 @@ public sealed partial class PiecePreviewControl : Control
 
     public override void _Draw()
     {
-        var bg = ThemePalette.PanelBg;
-        var border = _dimmed ? ThemePalette.Border with { A = 0.55f } : ThemePalette.Border;
-        DrawRect(new Rect2(Vector2.Zero, Size), bg, filled: true);
-        DrawRect(new Rect2(Vector2.Zero, Size), border, filled: false, width: 1.5f);
+        var panelStyle = ArcadeTheme.MakeGlassPanelStyle(square: _pieces.Count <= 1, contentPadX: 0, contentPadY: 0, modulate: _dimmed ? new Color(0.7f, 0.74f, 0.86f, 0.86f) : Colors.White);
+        panelStyle.Draw(GetCanvasItem(), new Rect2(Vector2.Zero, Size));
 
-        var font = ThemeDB.FallbackFont;
-        const int fontSize = 14;
+        var font = ArcadeTheme.GetUiFont();
+        const int fontSize = 15;
         var titleSize = font.GetStringSize(_title, HorizontalAlignment.Center, -1, fontSize);
-        DrawString(
-            font,
-            new Vector2((Size.X - titleSize.X) * 0.5f, 20f),
-            _title,
-            HorizontalAlignment.Left,
-            -1,
-            fontSize,
-            ThemePalette.TextMuted);
+        var titlePos = new Vector2((Size.X - titleSize.X) * 0.5f, 24f);
+        DrawStringOutline(font, titlePos, _title, HorizontalAlignment.Left, -1, fontSize, 4, Color.Color8(14, 18, 48, 235));
+        DrawString(font, titlePos, _title, HorizontalAlignment.Left, -1, fontSize, _dimmed ? ThemePalette.TextMuted : ThemePalette.CounterCyan);
 
         if (_pieces.Count == 0)
         {
             return;
         }
 
-        var contentTop = 28f;
-        var slotHeight = Math.Max(42f, (Size.Y - contentTop - 8f) / _pieces.Count);
-        var cell = Math.Min(_cellSize, Math.Min((Size.X - 24f) / 4f, (slotHeight - 10f) / 2.2f));
+        var contentTop = 30f;
+        var slotHeight = Math.Max(42f, (Size.Y - contentTop - 10f) / _pieces.Count);
+        var cell = Math.Min(_cellSize, Math.Min((Size.X - 28f) / 4f, (slotHeight - 10f) / 2.2f));
         if (cell < 8f)
         {
             cell = 8f;
@@ -102,14 +95,14 @@ public sealed partial class PiecePreviewControl : Control
             var startX = (Size.X - w) * 0.5f;
             var startY = slotCenterY - h * 0.5f;
 
-            var color = ThemePalette.GetPieceColor(pieceType);
+            var kind = (CellKind)pieceType;
             var alpha = _dimmed ? 0.35f : 1f;
 
             for (var i = 0; i < offsets.Length; i++)
             {
                 var px = startX + (offsets[i].X - minX) * cell;
                 var py = startY + (maxY - offsets[i].Y) * cell;
-                ThemePalette.DrawStyledCell(this, new Rect2(px, py, cell, cell), color, alpha: alpha);
+                ThemePalette.DrawStyledCell(this, new Rect2(px, py, cell, cell), kind, alpha: alpha);
             }
         }
     }

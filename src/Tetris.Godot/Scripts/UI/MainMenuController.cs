@@ -13,12 +13,18 @@ public sealed partial class MainMenuController : Control
     private RecordsData _records = null!;
     private AudioController _audio = null!;
     private SettingsPanel _settingsPanel = null!;
+    private TextureRect _bgRect = null!;
+    private TextureRect? _logoRect;
+    private float _logoFloatTime;
+    private float _logoBaseY;
+    private bool _logoBaseCaptured;
 
     public override void _Ready()
     {
         SetAnchorsPreset(LayoutPreset.FullRect);
         _settings = SettingsStore.Load();
         _records = RecordsStore.Load();
+        ArcadeTheme.ApplySettings(_settings);
 
         _audio = new AudioController { Name = "AudioController" };
         AddChild(_audio);
@@ -30,56 +36,91 @@ public sealed partial class MainMenuController : Control
         _settingsPanel.SettingsChanged += s =>
         {
             _settings = s;
+            ArcadeTheme.ApplySettings(s);
+            ArcadeTheme.UpdateBackgroundShader(_bgRect, 0f);
             _audio.ApplySettings(s);
         };
         AddChild(_settingsPanel);
     }
 
+    public override void _Process(double delta)
+    {
+        if (_logoRect is null || ArcadeTheme.SimpleEffectsMode)
+        {
+            return;
+        }
+
+        if (!_logoBaseCaptured && _logoRect.Size.Y > 0f)
+        {
+            _logoBaseY = _logoRect.Position.Y;
+            _logoBaseCaptured = true;
+        }
+
+        if (_logoBaseCaptured)
+        {
+            _logoFloatTime += (float)delta;
+            _logoRect.Position = new Vector2(_logoRect.Position.X, _logoBaseY + MathF.Sin(_logoFloatTime * 2.1f) * 4.5f);
+        }
+    }
+
     private void BuildUi()
     {
-        var bg = new ColorRect { Color = ThemePalette.Background };
-        bg.SetAnchorsPreset(LayoutPreset.FullRect);
-        AddChild(bg);
+        _bgRect = ArcadeTheme.CreateArcadeBackground(isGameplay: false);
+        AddChild(_bgRect);
 
         var center = new CenterContainer();
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
         var hbox = new HBoxContainer();
-        hbox.AddThemeConstantOverride("separation", 56);
+        hbox.AddThemeConstantOverride("separation", 52);
         center.AddChild(hbox);
 
-        // Left: Title & Buttons
-        var left = new VBoxContainer { CustomMinimumSize = new Vector2(360f, 0f) };
-        left.AddThemeConstantOverride("separation", 16);
+        // Left: Logo & Mode Buttons
+        var left = new VBoxContainer { CustomMinimumSize = new Vector2(400f, 0f) };
+        left.AddThemeConstantOverride("separation", 12);
         hbox.AddChild(left);
 
-        var title = new Label
+        var logoTex = ArcadeTheme.GetLogoTexture();
+        if (logoTex is not null)
         {
-            Text = "TETRIS",
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        title.AddThemeFontSizeOverride("font_size", 68);
-        title.AddThemeColorOverride("font_color", ThemePalette.GetPieceColor(PieceType.I));
-        left.AddChild(title);
+            _logoRect = new TextureRect
+            {
+                Texture = logoTex,
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                CustomMinimumSize = new Vector2(0f, 118f),
+                MouseFilter = MouseFilterEnum.Ignore,
+            };
+            left.AddChild(_logoRect);
+        }
+        else
+        {
+            var title = new Label
+            {
+                Text = "TETRIS",
+                HorizontalAlignment = HorizontalAlignment.Center,
+            };
+            ArcadeTheme.ApplyArcadeTextStyle(title, 68, ThemePalette.GetPieceColor(PieceType.I), outlineSize: 6);
+            left.AddChild(title);
+        }
 
         var subtitle = new Label
         {
-            Text = "MODERN LAN VERSUS  ·  FC 8-BIT EDITION",
+            Text = "MODERN LAN VERSUS  ·  ARCADE EDITION",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        subtitle.AddThemeFontSizeOverride("font_size", 17);
-        subtitle.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(subtitle, 16, ThemePalette.AccentGold, outlineSize: 3);
         left.AddChild(subtitle);
 
-        left.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 18f) });
+        left.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 6f) });
 
-        var marathonBtn = ThemePalette.MakeStyledButton("无尽马拉松", ThemePalette.GetPieceColor(PieceType.I), 26);
+        var marathonBtn = ThemePalette.MakeStyledButton("无尽马拉松", ThemePalette.GetPieceColor(PieceType.I), 25, ArcadeTheme.GetModeIcon("marathon"));
         marathonBtn.CustomMinimumSize = new Vector2(0f, 62f);
         marathonBtn.Pressed += () => LaunchSinglePlayer(GameMode.Marathon);
         left.AddChild(marathonBtn);
 
-        var sprintBtn = ThemePalette.MakeStyledButton("40 行竞速", ThemePalette.GetPieceColor(PieceType.T), 26);
+        var sprintBtn = ThemePalette.MakeStyledButton("40 行竞速", ThemePalette.AccentGold, 25, ArcadeTheme.GetModeIcon("sprint"));
         sprintBtn.CustomMinimumSize = new Vector2(0f, 62f);
         sprintBtn.Pressed += () => LaunchSinglePlayer(GameMode.Sprint40L);
         left.AddChild(sprintBtn);
@@ -87,8 +128,9 @@ public sealed partial class MainMenuController : Control
         var practiceBtn = ThemePalette.MakeStyledButton(
             $"T-Spin 练习 ({_records.TSpinPracticeClearedCount}/{TSpinLevelCatalog.TotalLevels})",
             ThemePalette.GetPieceColor(PieceType.T).Lightened(0.18f),
-            24);
-        practiceBtn.CustomMinimumSize = new Vector2(0f, 60f);
+            23,
+            ArcadeTheme.GetModeIcon("tspin"));
+        practiceBtn.CustomMinimumSize = new Vector2(0f, 62f);
         practiceBtn.Pressed += () =>
         {
             _audio.PlaySfx(SfxKind.UiClick);
@@ -96,8 +138,8 @@ public sealed partial class MainMenuController : Control
         };
         left.AddChild(practiceBtn);
 
-        var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战", ThemePalette.GetPieceColor(PieceType.L), 25);
-        lanBtn.CustomMinimumSize = new Vector2(0f, 60f);
+        var lanBtn = ThemePalette.MakeStyledButton("局域网 1v1 对战", ThemePalette.GetPieceColor(PieceType.Z), 24, ArcadeTheme.GetModeIcon("versus"));
+        lanBtn.CustomMinimumSize = new Vector2(0f, 62f);
         lanBtn.Pressed += () =>
         {
             _audio.PlaySfx(SfxKind.UiClick);
@@ -105,30 +147,35 @@ public sealed partial class MainMenuController : Control
         };
         left.AddChild(lanBtn);
 
-        var settingsBtn = ThemePalette.MakeStyledButton("设置 (音效 / 手感 / 布局)", ThemePalette.BorderAccent, 22);
-        settingsBtn.CustomMinimumSize = new Vector2(0f, 56f);
+        var bottomRow = new HBoxContainer();
+        bottomRow.AddThemeConstantOverride("separation", 12);
+        left.AddChild(bottomRow);
+
+        var settingsBtn = ThemePalette.MakeStyledButton("设置 / 皮肤 / 音效", ThemePalette.BorderAccent, 20);
+        settingsBtn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        settingsBtn.CustomMinimumSize = new Vector2(0f, 54f);
         settingsBtn.Pressed += () =>
         {
             _audio.PlaySfx(SfxKind.UiClick);
             _settingsPanel.Open(_settings);
         };
-        left.AddChild(settingsBtn);
+        bottomRow.AddChild(settingsBtn);
 
         var quitBtn = ThemePalette.MakeStyledButton("退出", ThemePalette.TextMuted, 20);
-        quitBtn.CustomMinimumSize = new Vector2(0f, 50f);
+        quitBtn.CustomMinimumSize = new Vector2(116f, 54f);
         quitBtn.Pressed += () => GetTree().Quit(0);
-        left.AddChild(quitBtn);
+        bottomRow.AddChild(quitBtn);
 
-        // Right: Records & Controls Summary
-        var rightPanel = new PanelContainer { CustomMinimumSize = new Vector2(420f, 0f) };
-        rightPanel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 12));
+        // Right: Glass Records & Controls Summary
+        var rightPanel = new PanelContainer { CustomMinimumSize = new Vector2(440f, 0f) };
+        rightPanel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 16, contentPadY: 16));
         hbox.AddChild(rightPanel);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 24);
-        margin.AddThemeConstantOverride("margin_right", 24);
-        margin.AddThemeConstantOverride("margin_top", 22);
-        margin.AddThemeConstantOverride("margin_bottom", 22);
+        margin.AddThemeConstantOverride("margin_left", 18);
+        margin.AddThemeConstantOverride("margin_right", 18);
+        margin.AddThemeConstantOverride("margin_top", 14);
+        margin.AddThemeConstantOverride("margin_bottom", 14);
         rightPanel.AddChild(margin);
 
         var rv = new VBoxContainer();
@@ -136,8 +183,7 @@ public sealed partial class MainMenuController : Control
         margin.AddChild(rv);
 
         var recHeader = new Label { Text = "个人最佳记录" };
-        recHeader.AddThemeFontSizeOverride("font_size", 24);
-        recHeader.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(recHeader, 26, ThemePalette.AccentGold, outlineSize: 4);
         rv.AddChild(recHeader);
 
         AddStatLine(rv, "马拉松最高分", _records.MarathonBestScore.ToString("N0"));
@@ -158,8 +204,7 @@ public sealed partial class MainMenuController : Control
         rv.AddChild(sep2);
 
         var ctrlHeader = new Label { Text = "键盘默认键位" };
-        ctrlHeader.AddThemeFontSizeOverride("font_size", 20);
-        ctrlHeader.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(ctrlHeader, 21, ThemePalette.CounterCyan, outlineSize: 3);
         rv.AddChild(ctrlHeader);
 
         var ctrlBody = new Label
@@ -170,8 +215,7 @@ public sealed partial class MainMenuController : Control
                    "C / Shift  暂存 (Hold)   ·   Esc  暂停\n" +
                    "R  重开   ·   F9  调试注入 4 行垃圾行",
         };
-        ctrlBody.AddThemeFontSizeOverride("font_size", 16);
-        ctrlBody.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(ctrlBody, 16, ThemePalette.TextMuted, outlineSize: 2);
         rv.AddChild(ctrlBody);
     }
 
@@ -186,13 +230,11 @@ public sealed partial class MainMenuController : Control
     {
         var row = new HBoxContainer();
         var k = new Label { Text = label, SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        k.AddThemeFontSizeOverride("font_size", 18);
-        k.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(k, 18, ThemePalette.TextMuted, outlineSize: 2);
         row.AddChild(k);
 
         var v = new Label { Text = value, HorizontalAlignment = HorizontalAlignment.Right };
-        v.AddThemeFontSizeOverride("font_size", 19);
-        v.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(v, 20, Colors.White, outlineSize: 3);
         row.AddChild(v);
         parent.AddChild(row);
     }

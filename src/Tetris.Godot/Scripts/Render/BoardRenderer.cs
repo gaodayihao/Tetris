@@ -16,6 +16,8 @@ public sealed partial class BoardRenderer : Control
     private readonly List<FloatingCallout> _callouts = new();
     private readonly List<DropTrail> _trails = new();
     private readonly List<RowClearEffect> _rowClears = new();
+    private readonly List<ClearParticle> _particles = new();
+    private uint _vfxRng = 0x9E3779B9u;
 
     private TetrisGame? _game;
     private float _cellSize = 26f;
@@ -26,13 +28,26 @@ public sealed partial class BoardRenderer : Control
     private float _animTime;
     private Vector2 _shakeOffset;
 
+    public int CurrentDangerLevel { get; private set; }
+
     private sealed class FloatingCallout
     {
         public string Text = string.Empty;
         public Color Color;
         public float Elapsed;
-        public float Duration = 1.05f;
+        public float Duration = 1.15f;
         public float OffsetY;
+    }
+
+    private sealed class ClearParticle
+    {
+        public Vector2 Pos;
+        public Vector2 Vel;
+        public Color Color;
+        public float Size;
+        public float Elapsed;
+        public float Duration;
+        public bool IsStar;
     }
 
     private sealed class DropTrail
@@ -62,9 +77,11 @@ public sealed partial class BoardRenderer : Control
         _callouts.Clear();
         _trails.Clear();
         _rowClears.Clear();
+        _particles.Clear();
         _clearFlashTimer = 0f;
         _hitFlashTimer = 0f;
         _shakeTimer = 0f;
+        CurrentDangerLevel = 0;
         QueueRedraw();
     }
 
@@ -125,6 +142,12 @@ public sealed partial class BoardRenderer : Control
                             RowY = y,
                             Accent = accent,
                         });
+
+                        if (!ArcadeTheme.SimpleEffectsMode)
+                        {
+                            var count = result.IsPerfectClear ? 22 : result.TSpin != TSpinKind.None ? 16 : result.LinesCleared >= 4 ? 14 : 9;
+                            SpawnRowParticles(y, accent, count, result.IsPerfectClear || result.TSpin != TSpinKind.None || result.LinesCleared >= 4);
+                        }
                     }
                 }
             }
@@ -249,6 +272,21 @@ public sealed partial class BoardRenderer : Control
             }
         }
 
+        for (var i = _particles.Count - 1; i >= 0; i--)
+        {
+            var p = _particles[i];
+            p.Elapsed += dt;
+            if (p.Elapsed >= p.Duration)
+            {
+                _particles.RemoveAt(i);
+                continue;
+            }
+
+            p.Vel.Y += 460f * dt;
+            p.Vel.X *= MathF.Max(0f, 1f - 1.4f * dt);
+            p.Pos += p.Vel * dt;
+        }
+
         QueueRedraw();
     }
 
@@ -263,13 +301,14 @@ public sealed partial class BoardRenderer : Control
 
         // R15: Red outer glow pulsing around the 10x20 visible playfield only (excludes top 2-row spawn preview)
         var dangerLevel = DrawDangerGlow(boardRect);
+        CurrentDangerLevel = dangerLevel;
 
         // Spawn zone strip (y = 20..21)
         DrawRect(spawnRect, ThemePalette.SpawnZoneBg, filled: true);
-        DrawRect(spawnRect, ThemePalette.Border with { A = 0.45f }, filled: false, width: 1f);
+        DrawRect(spawnRect, ThemePalette.BorderAccent with { A = 0.35f }, filled: false, width: 1.5f);
 
-        // Visible board background
-        DrawRect(boardRect, ThemePalette.PanelBgDark, filled: true);
+        // Visible board background (deep translucent midnight glass for high block contrast)
+        DrawRect(boardRect, Color.Color8(10, 14, 30, 228), filled: true);
 
         // Subtle grid lines
         for (var x = 1; x < Board.Width; x++)
@@ -298,7 +337,7 @@ public sealed partial class BoardRenderer : Control
                     }
 
                     var rect = CellToRect(origin, x, y);
-                    ThemePalette.DrawStyledCell(this, rect, ThemePalette.GetCellColor(cell), alpha: 0.55f);
+                    ThemePalette.DrawStyledCell(this, rect, cell, alpha: 0.55f);
                 }
             }
 
@@ -329,7 +368,7 @@ public sealed partial class BoardRenderer : Control
                         continue;
                     }
 
-                    ThemePalette.DrawStyledCell(this, CellToRect(origin, x, y), ThemePalette.GetCellColor(cell));
+                    ThemePalette.DrawStyledCell(this, CellToRect(origin, x, y), cell);
                 }
             }
 
@@ -338,6 +377,7 @@ public sealed partial class BoardRenderer : Control
             {
                 var ghostY = _game.GetGhostY();
                 var ghostPiece = _game.Active with { Y = ghostY };
+                var activeKind = (CellKind)_game.Active.Type;
                 var activeColor = ThemePalette.GetPieceColor(_game.Active.Type);
 
                 var offsets = TetrominoData.GetCells(_game.Active.Type, _game.Active.Rotation);
@@ -357,7 +397,7 @@ public sealed partial class BoardRenderer : Control
                     var ay = _game.Active.Y + offsets[i].Y;
                     if (ay >= 0 && ay < Board.VisibleHeight + SpawnHeaderRows)
                     {
-                        ThemePalette.DrawStyledCell(this, CellToRect(origin, ax, ay), activeColor);
+                        ThemePalette.DrawStyledCell(this, CellToRect(origin, ax, ay), activeKind);
                     }
                 }
             }
@@ -365,6 +405,9 @@ public sealed partial class BoardRenderer : Control
 
         // Horizontal row line-clear sweep & center-outward cell dissolve VFX
         DrawRowClearEffects(origin, boardW);
+
+        // Juicy colorful line-clear confetti/star burst particles
+        DrawClearParticles();
 
         // Line clear flash overlay
         if (_clearFlashTimer > 0f)
@@ -381,29 +424,113 @@ public sealed partial class BoardRenderer : Control
             DrawRect(boardRect, ThemePalette.DangerRed with { A = Math.Min(1f, a * 2.5f) }, filled: false, width: 4f);
         }
 
-        // Crisp main border (tinted red when in danger)
+        // Dual-layer arcade neon border (outer soft cyan/violet rim + crisp inner border)
         var mainBorderColor = dangerLevel switch
         {
             2 => ThemePalette.DangerRed,
             1 => ThemePalette.DangerRed.Lerp(ThemePalette.BorderAccent, 0.25f),
-            _ => ThemePalette.BorderAccent with { A = 0.72f },
+            _ => ThemePalette.BorderAccent,
         };
-        DrawRect(boardRect, mainBorderColor, filled: false, width: dangerLevel > 0 ? 2.5f : 2f);
+        if (dangerLevel == 0)
+        {
+            DrawRect(boardRect.Grow(4f), Color.Color8(146, 84, 255, 115), filled: false, width: 4f);
+            DrawRect(boardRect.Grow(2f), mainBorderColor with { A = 0.45f }, filled: false, width: 3f);
+        }
 
-        // Floating callouts
-        var font = ThemeDB.FallbackFont;
+        DrawRect(boardRect, mainBorderColor, filled: false, width: dangerLevel > 0 ? 3f : 2.2f);
+
+        // Floating arcade callouts with bounce scale and bold outline
+        var font = ArcadeTheme.GetUiFont();
         var centerX = origin.X + boardW * 0.5f;
         var centerY = origin.Y + boardH * 0.38f;
         foreach (var c in _callouts)
         {
             var t = c.Elapsed / c.Duration;
-            var alpha = t < 0.7f ? 1f : (1f - (t - 0.7f) / 0.3f);
-            var y = centerY + c.OffsetY - t * 34f;
-            var fontSize = 24;
+            var alpha = t < 0.72f ? 1f : (1f - (t - 0.72f) / 0.28f);
+            var pop = t < 0.16f
+                ? 0.65f + (t / 0.16f) * 0.55f
+                : t < 0.28f
+                    ? 1.20f - ((t - 0.16f) / 0.12f) * 0.20f
+                    : 1.0f;
+            var fontSize = Math.Max(18, (int)MathF.Round(28f * pop));
+            var y = centerY + c.OffsetY - t * 38f;
             var strSize = font.GetStringSize(c.Text, HorizontalAlignment.Center, -1, fontSize);
             var pos = new Vector2(centerX - strSize.X * 0.5f, y);
-            DrawString(font, pos + new Vector2(2f, 2f), c.Text, HorizontalAlignment.Left, -1, fontSize, Colors.Black with { A = alpha * 0.85f });
+            DrawStringOutline(font, pos, c.Text, HorizontalAlignment.Left, -1, fontSize, 6, Color.Color8(12, 16, 42, (byte)(alpha * 240)));
             DrawString(font, pos, c.Text, HorizontalAlignment.Left, -1, fontSize, c.Color with { A = alpha });
+        }
+    }
+
+    private float NextRand()
+    {
+        var x = _vfxRng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        _vfxRng = x;
+        return (x & 0x00FFFFFFu) / 16777215f;
+    }
+
+    private void SpawnRowParticles(int rowY, Color accent, int count, bool includeStars)
+    {
+        var origin = GetBoardOrigin();
+        var screenRow = Board.VisibleHeight - 1 - rowY;
+        var y = origin.Y + (screenRow + 0.5f) * _cellSize;
+        var boardW = Board.Width * _cellSize;
+
+        for (var i = 0; i < count; i++)
+        {
+            var px = origin.X + NextRand() * boardW;
+            var vx = (px - (origin.X + boardW * 0.5f)) * (1.2f + NextRand() * 1.4f) + (NextRand() - 0.5f) * 140f;
+            var vy = -120f - NextRand() * 240f;
+            var mix = NextRand();
+            var col = mix > 0.72f
+                ? ThemePalette.AccentGold
+                : mix > 0.45f
+                    ? Colors.White
+                    : accent;
+            _particles.Add(new ClearParticle
+            {
+                Pos = new Vector2(px, y + (NextRand() - 0.5f) * _cellSize * 0.6f),
+                Vel = new Vector2(vx, vy),
+                Color = col,
+                Size = 4f + NextRand() * 5.5f,
+                Duration = 0.42f + NextRand() * 0.36f,
+                IsStar = includeStars && NextRand() > 0.45f,
+            });
+        }
+    }
+
+    private void DrawClearParticles()
+    {
+        for (var i = 0; i < _particles.Count; i++)
+        {
+            var p = _particles[i];
+            var t = Math.Clamp(p.Elapsed / p.Duration, 0f, 1f);
+            var alpha = (1f - t) * (1f - t);
+            var s = p.Size * (1f - t * 0.45f);
+            var col = p.Color with { A = alpha };
+
+            if (p.IsStar)
+            {
+                // Crisp 4-point diamond star
+                var pts = new[]
+                {
+                    p.Pos + new Vector2(0f, -s * 1.4f),
+                    p.Pos + new Vector2(s * 0.42f, -s * 0.42f),
+                    p.Pos + new Vector2(s * 1.4f, 0f),
+                    p.Pos + new Vector2(s * 0.42f, s * 0.42f),
+                    p.Pos + new Vector2(0f, s * 1.4f),
+                    p.Pos + new Vector2(-s * 0.42f, s * 0.42f),
+                    p.Pos + new Vector2(-s * 1.4f, 0f),
+                    p.Pos + new Vector2(-s * 0.42f, -s * 0.42f),
+                };
+                DrawColoredPolygon(pts, col);
+            }
+            else
+            {
+                DrawRect(new Rect2(p.Pos.X - s * 0.5f, p.Pos.Y - s * 0.5f, s, s), col, filled: true);
+            }
         }
     }
 

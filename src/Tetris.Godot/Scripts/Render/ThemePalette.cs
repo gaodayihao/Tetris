@@ -5,20 +5,20 @@ namespace Tetris.Godot.Render;
 
 public static class ThemePalette
 {
-    public static readonly Color Background = Color.Color8(13, 17, 23);
-    public static readonly Color PanelBg = Color.Color8(20, 26, 35);
-    public static readonly Color PanelBgDark = Color.Color8(15, 20, 28);
-    public static readonly Color Border = Color.Color8(48, 58, 72);
-    public static readonly Color BorderAccent = Color.Color8(78, 168, 222);
-    public static readonly Color GridLine = Color.Color8(28, 36, 49);
-    public static readonly Color SpawnZoneBg = Color.Color8(16, 22, 32, 190);
-    public static readonly Color TextPrimary = Color.Color8(230, 237, 243);
-    public static readonly Color TextMuted = Color.Color8(139, 148, 158);
-    public static readonly Color DangerRed = Color.Color8(255, 68, 88);
-    public static readonly Color WarnOrange = Color.Color8(255, 152, 48);
-    public static readonly Color WarnYellow = Color.Color8(255, 214, 70);
-    public static readonly Color CounterCyan = Color.Color8(102, 232, 255);
-    public static readonly Color AccentGold = Color.Color8(255, 209, 102);
+    public static readonly Color Background = Color.Color8(13, 17, 36);
+    public static readonly Color PanelBg = Color.Color8(22, 29, 64, 230);
+    public static readonly Color PanelBgDark = Color.Color8(12, 16, 36, 232);
+    public static readonly Color Border = Color.Color8(74, 110, 178);
+    public static readonly Color BorderAccent = Color.Color8(62, 212, 255);
+    public static readonly Color GridLine = Color.Color8(40, 52, 92, 125);
+    public static readonly Color SpawnZoneBg = Color.Color8(16, 22, 48, 172);
+    public static readonly Color TextPrimary = Color.Color8(245, 248, 255);
+    public static readonly Color TextMuted = Color.Color8(168, 184, 218);
+    public static readonly Color DangerRed = Color.Color8(255, 68, 96);
+    public static readonly Color WarnOrange = Color.Color8(255, 158, 48);
+    public static readonly Color WarnYellow = Color.Color8(255, 220, 68);
+    public static readonly Color CounterCyan = Color.Color8(72, 238, 255);
+    public static readonly Color AccentGold = Color.Color8(255, 214, 72);
 
     public static Color GetPieceColor(PieceType type) => type switch
     {
@@ -45,6 +45,24 @@ public static class ThemePalette
         _ => Colors.Transparent,
     };
 
+    public static void DrawStyledCell(CanvasItem item, Rect2 rect, CellKind kind, bool hollow = false, float alpha = 1f)
+    {
+        if (!hollow && !ArcadeTheme.UseClassicBlockSkin)
+        {
+            var tex = ArcadeTheme.GetBlockTexture(kind);
+            if (tex is not null)
+            {
+                // Slight soft outer drop/glow cushion for vibrant jelly readability
+                var pad = Math.Max(0.5f, rect.Size.X * 0.02f);
+                var drawRect = new Rect2(rect.Position + new Vector2(pad, pad), rect.Size - new Vector2(pad * 2f, pad * 2f));
+                item.DrawTextureRect(tex, drawRect, false, new Color(1f, 1f, 1f, alpha));
+                return;
+            }
+        }
+
+        DrawStyledCell(item, rect, GetCellColor(kind), hollow, alpha);
+    }
+
     public static void DrawStyledCell(CanvasItem item, Rect2 rect, Color color, bool hollow = false, float alpha = 1f)
     {
         var pad = Math.Max(1f, rect.Size.X * 0.06f);
@@ -52,10 +70,12 @@ public static class ThemePalette
 
         if (hollow)
         {
-            var outline = color with { A = 0.72f * alpha };
-            var fill = color with { A = 0.10f * alpha };
+            var outline = color with { A = 0.80f * alpha };
+            var fill = color with { A = 0.12f * alpha };
+            var glow = color with { A = 0.24f * alpha };
+            item.DrawRect(rect, glow, filled: false, width: Math.Max(1f, rect.Size.X * 0.05f));
             item.DrawRect(inner, fill, filled: true);
-            item.DrawRect(inner, outline, filled: false, width: Math.Max(1.5f, rect.Size.X * 0.08f));
+            item.DrawRect(inner, outline, filled: false, width: Math.Max(1.8f, rect.Size.X * 0.09f));
             return;
         }
 
@@ -113,7 +133,7 @@ public static class ThemePalette
         }
     }
 
-    public static StyleBoxFlat MakePanelStyle(Color bg, Color border, int borderWidth = 1, int radius = 6)
+    public static StyleBoxFlat MakeFlatPanelStyle(Color bg, Color border, int borderWidth = 1, int radius = 8)
     {
         return new StyleBoxFlat
         {
@@ -130,7 +150,10 @@ public static class ThemePalette
         };
     }
 
-    public static Button MakeStyledButton(string text, Color accent, int fontSize = 18)
+    public static StyleBoxFlat MakePanelStyle(Color bg, Color border, int borderWidth = 1, int radius = 8)
+        => MakeFlatPanelStyle(bg, border, borderWidth, radius);
+
+    public static Button MakeStyledButton(string text, Color accent, int fontSize = 18, Texture2D? icon = null)
     {
         var btn = new Button
         {
@@ -138,15 +161,24 @@ public static class ThemePalette
             FocusMode = Control.FocusModeEnum.None,
             MouseDefaultCursorShape = Control.CursorShape.PointingHand,
         };
-        btn.AddThemeFontSizeOverride("font_size", fontSize);
-        btn.AddThemeColorOverride("font_color", TextPrimary);
-        btn.AddThemeColorOverride("font_hover_color", Colors.White);
-        btn.AddThemeColorOverride("font_pressed_color", accent.Lightened(0.4f));
+        if (icon is not null)
+        {
+            btn.Icon = icon;
+            btn.ExpandIcon = true;
+            btn.IconAlignment = HorizontalAlignment.Left;
+            btn.AddThemeConstantOverride("h_separation", 10);
+        }
 
-        btn.AddThemeStyleboxOverride("normal", MakePanelStyle(PanelBg, border: accent with { A = 0.55f }, borderWidth: 2, radius: 8));
-        btn.AddThemeStyleboxOverride("hover", MakePanelStyle(PanelBg.Lightened(0.08f), border: accent, borderWidth: 2, radius: 8));
-        btn.AddThemeStyleboxOverride("pressed", MakePanelStyle(accent with { A = 0.28f }, border: accent.Lightened(0.2f), borderWidth: 2, radius: 8));
-        btn.AddThemeStyleboxOverride("disabled", MakePanelStyle(PanelBgDark, border: Border with { A = 0.45f }, borderWidth: 1, radius: 8));
+        ArcadeTheme.ApplyArcadeTextStyle(btn, fontSize, Colors.White, outlineSize: fontSize >= 22 ? 4 : 3);
+        btn.AddThemeColorOverride("font_hover_color", Colors.White);
+        btn.AddThemeColorOverride("font_pressed_color", Color.Color8(255, 246, 200));
+        btn.AddThemeColorOverride("font_disabled_color", TextMuted with { A = 0.7f });
+
+        btn.AddThemeStyleboxOverride("normal", ArcadeTheme.MakeArcadeButtonStyle(accent, hover: false, pressed: false, disabled: false));
+        btn.AddThemeStyleboxOverride("hover", ArcadeTheme.MakeArcadeButtonStyle(accent, hover: true, pressed: false, disabled: false));
+        btn.AddThemeStyleboxOverride("pressed", ArcadeTheme.MakeArcadeButtonStyle(accent, hover: false, pressed: true, disabled: false));
+        btn.AddThemeStyleboxOverride("disabled", ArcadeTheme.MakeArcadeButtonStyle(accent, hover: false, pressed: false, disabled: true));
+        ArcadeTheme.AttachButtonJuice(btn);
         return btn;
     }
 }

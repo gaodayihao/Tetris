@@ -15,6 +15,9 @@ public sealed partial class SettingsPanel : Control
     private HSlider _arrSlider = null!;
     private OptionButton _sdfOption = null!;
     private CheckButton _forcePad = null!;
+    private CheckButton _classicSkin = null!;
+    private CheckButton _simpleEffects = null!;
+    private PanelContainer _panel = null!;
     private LayoutCustomizeOverlay _layoutOverlay = null!;
     private Label _bgmVal = null!;
     private Label _sfxVal = null!;
@@ -40,19 +43,19 @@ public sealed partial class SettingsPanel : Control
         center.SetAnchorsPreset(LayoutPreset.FullRect);
         AddChild(center);
 
-        var panel = new PanelContainer
+        _panel = new PanelContainer
         {
-            CustomMinimumSize = new Vector2(720f, 600f),
+            CustomMinimumSize = new Vector2(740f, 620f),
         };
-        panel.AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.BorderAccent, 2, 14));
-        center.AddChild(panel);
+        _panel.AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 12, contentPadY: 12));
+        center.AddChild(_panel);
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 30);
-        margin.AddThemeConstantOverride("margin_right", 30);
-        margin.AddThemeConstantOverride("margin_top", 22);
-        margin.AddThemeConstantOverride("margin_bottom", 22);
-        panel.AddChild(margin);
+        margin.AddThemeConstantOverride("margin_left", 24);
+        margin.AddThemeConstantOverride("margin_right", 24);
+        margin.AddThemeConstantOverride("margin_top", 18);
+        margin.AddThemeConstantOverride("margin_bottom", 18);
+        _panel.AddChild(margin);
 
         var outerVBox = new VBoxContainer();
         outerVBox.AddThemeConstantOverride("separation", 12);
@@ -63,8 +66,7 @@ public sealed partial class SettingsPanel : Control
             Text = "设置",
             HorizontalAlignment = HorizontalAlignment.Center,
         };
-        title.AddThemeFontSizeOverride("font_size", 28);
-        title.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(title, 30, Colors.White, outlineSize: 4);
         outerVBox.AddChild(title);
 
         var scroll = new ScrollContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -138,6 +140,20 @@ public sealed partial class SettingsPanel : Control
             EmitChanged();
         });
 
+        _classicSkin = AddToggleRow(vbox, "经典极简方块皮肤 (关闭高光果冻块)", on =>
+        {
+            _settings.UseClassicBlockSkin = on;
+            ArcadeTheme.ApplySettings(_settings);
+            EmitChanged();
+        });
+
+        _simpleEffects = AddToggleRow(vbox, "简洁特效 / 省电模式 (关闭动态背景与粒子)", on =>
+        {
+            _settings.SimpleEffectsMode = on;
+            ArcadeTheme.ApplySettings(_settings);
+            EmitChanged();
+        });
+
         var layoutBtnRow = new HBoxContainer();
         layoutBtnRow.AddThemeConstantOverride("separation", 14);
         vbox.AddChild(layoutBtnRow);
@@ -203,11 +219,15 @@ public sealed partial class SettingsPanel : Control
         };
         _sdfOption.Select(sdfIndex);
         _forcePad.SetPressedNoSignal(settings.ForceShowVirtualPad);
+        _classicSkin.SetPressedNoSignal(settings.UseClassicBlockSkin);
+        _simpleEffects.SetPressedNoSignal(settings.SimpleEffectsMode);
         Visible = true;
+        ArcadeTheme.AnimateModalPopIn(_panel);
     }
 
     private void EmitChanged()
     {
+        ArcadeTheme.ApplySettings(_settings);
         SettingsStore.Save(_settings);
         SettingsChanged?.Invoke(_settings);
     }
@@ -224,8 +244,7 @@ public sealed partial class SettingsPanel : Control
         row.AddThemeConstantOverride("separation", 12);
 
         var lbl = new Label { Text = labelText, CustomMinimumSize = new Vector2(180f, 0f) };
-        lbl.AddThemeFontSizeOverride("font_size", 18);
-        lbl.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(lbl, 19, ThemePalette.TextPrimary, outlineSize: 3);
         row.AddChild(lbl);
 
         var slider = new HSlider
@@ -245,8 +264,7 @@ public sealed partial class SettingsPanel : Control
             CustomMinimumSize = new Vector2(116f, 0f),
             HorizontalAlignment = HorizontalAlignment.Right,
         };
-        valLbl.AddThemeFontSizeOverride("font_size", 18);
-        valLbl.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(valLbl, 19, ThemePalette.CounterCyan, outlineSize: 3);
         row.AddChild(valLbl);
 
         parent.AddChild(row);
@@ -260,8 +278,7 @@ public sealed partial class SettingsPanel : Control
             Text = text,
             FocusMode = FocusModeEnum.None,
         };
-        toggle.AddThemeFontSizeOverride("font_size", 18);
-        toggle.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(toggle, 19, ThemePalette.TextPrimary, outlineSize: 3);
         toggle.Toggled += on => onToggled(on);
         parent.AddChild(toggle);
         return toggle;

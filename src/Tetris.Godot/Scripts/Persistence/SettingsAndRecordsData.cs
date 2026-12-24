@@ -12,6 +12,8 @@ public sealed class SettingsData
     public bool BgmMuted { get; set; }
     public bool SfxMuted { get; set; }
     public bool ForceShowVirtualPad { get; set; }
+    public bool UseClassicBlockSkin { get; set; }
+    public bool SimpleEffectsMode { get; set; }
     public string PlayerName { get; set; } = "Player";
 
     // Customizable mobile layout settings (AOT-safe)

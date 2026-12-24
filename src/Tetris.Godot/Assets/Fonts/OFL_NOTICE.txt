@@ -1,0 +1,9 @@
+Open-Source Font Licenses (SIL Open Font License 1.1)
+
+1. ArcadeDisplay.ttf — Fredoka (Variable Font: wdth, wght)
+   Source: https://github.com/google/fonts/tree/main/ofl/fredoka
+   License: SIL Open Font License 1.1 (OFL-1.1)
+
+2. ArcadeCJK.ttf — ZCOOL KuaiLe (Regular)
+   Source: https://github.com/google/fonts/tree/main/ofl/zcoolkuaile
+   License: SIL Open Font License 1.1 (OFL-1.1)

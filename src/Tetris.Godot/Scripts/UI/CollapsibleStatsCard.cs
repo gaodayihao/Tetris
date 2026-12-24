@@ -25,13 +25,13 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
     {
         CustomMinimumSize = new Vector2(232f, 0f);
         SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        AddThemeStyleboxOverride("panel", ThemePalette.MakePanelStyle(ThemePalette.PanelBg, ThemePalette.Border, 1, 8));
+        AddThemeStyleboxOverride("panel", ArcadeTheme.MakeGlassPanelStyle(square: false, contentPadX: 6, contentPadY: 4));
 
         var margin = new MarginContainer();
-        margin.AddThemeConstantOverride("margin_left", 12);
-        margin.AddThemeConstantOverride("margin_right", 12);
-        margin.AddThemeConstantOverride("margin_top", 8);
-        margin.AddThemeConstantOverride("margin_bottom", 8);
+        margin.AddThemeConstantOverride("margin_left", 10);
+        margin.AddThemeConstantOverride("margin_right", 10);
+        margin.AddThemeConstantOverride("margin_top", 6);
+        margin.AddThemeConstantOverride("margin_bottom", 6);
         AddChild(margin);
 
         var root = new VBoxContainer();
@@ -66,8 +66,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        titleLbl.AddThemeFontSizeOverride("font_size", 14);
-        titleLbl.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(titleLbl, 14, ThemePalette.CounterCyan, outlineSize: 3);
         titleRow.AddChild(titleLbl);
 
         _chevronLabel = new Label
@@ -76,8 +75,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _chevronLabel.AddThemeFontSizeOverride("font_size", 18);
-        _chevronLabel.AddThemeColorOverride("font_color", ThemePalette.CounterCyan);
+        ArcadeTheme.ApplyArcadeTextStyle(_chevronLabel, 18, ThemePalette.CounterCyan, outlineSize: 3);
         titleRow.AddChild(_chevronLabel);
         headerVBox.AddChild(titleRow);
 
@@ -86,8 +84,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             Text = "0",
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _scoreLabel.AddThemeFontSizeOverride("font_size", 28);
-        _scoreLabel.AddThemeColorOverride("font_color", ThemePalette.TextPrimary);
+        ArcadeTheme.ApplyArcadeTextStyle(_scoreLabel, 30, Colors.White, outlineSize: 5);
         headerVBox.AddChild(_scoreLabel);
 
         _primarySubRow = new HBoxContainer
@@ -97,8 +94,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
         };
         _primarySubRow.AddThemeConstantOverride("separation", 6);
         _primarySubKey = new Label { Text = "LINES", MouseFilter = MouseFilterEnum.Ignore };
-        _primarySubKey.AddThemeFontSizeOverride("font_size", 14);
-        _primarySubKey.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(_primarySubKey, 14, ThemePalette.TextMuted, outlineSize: 2);
         _primarySubRow.AddChild(_primarySubKey);
 
         _primarySubVal = new Label
@@ -108,8 +104,7 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
             HorizontalAlignment = HorizontalAlignment.Right,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _primarySubVal.AddThemeFontSizeOverride("font_size", 18);
-        _primarySubVal.AddThemeColorOverride("font_color", ThemePalette.AccentGold);
+        ArcadeTheme.ApplyArcadeTextStyle(_primarySubVal, 19, ThemePalette.AccentGold, outlineSize: 3);
         _primarySubRow.AddChild(_primarySubVal);
         headerVBox.AddChild(_primarySubRow);
 
@@ -136,13 +131,11 @@ public sealed partial class CollapsibleStatsCard : PanelContainer
         box.AddThemeConstantOverride("separation", 1);
 
         var k = new Label { Text = key };
-        k.AddThemeFontSizeOverride("font_size", 13);
-        k.AddThemeColorOverride("font_color", ThemePalette.TextMuted);
+        ArcadeTheme.ApplyArcadeTextStyle(k, 13, ThemePalette.TextMuted, outlineSize: 2);
         box.AddChild(k);
 
         var v = new Label { Text = initialValue };
-        v.AddThemeFontSizeOverride("font_size", 19);
-        v.AddThemeColorOverride("font_color", valueColor);
+        ArcadeTheme.ApplyArcadeTextStyle(v, 19, valueColor, outlineSize: 3);
         box.AddChild(v);
 
         _detailsGrid.AddChild(box);
