@@ -447,10 +447,10 @@ public sealed partial class LanLobbyController : Control
 
         _comboOpt = new OptionButton { CustomMinimumSize = new Vector2(0f, 44f) };
         _comboOpt.AddThemeFontSizeOverride("font_size", 18);
-        _comboOpt.AddItem("2.0 秒 (默认)", 2000);
+        _comboOpt.AddItem("关闭限时 (默认无限时)", 0);
+        _comboOpt.AddItem("2.0 秒", 2000);
         _comboOpt.AddItem("3.0 秒", 3000);
         _comboOpt.AddItem("4.0 秒", 4000);
-        _comboOpt.AddItem("关闭限时 (无限时)", 0);
         hv.AddChild(_comboOpt);
 
         var roundsLbl = new Label { Text = "连打盘数 (R16)" };

@@ -11,7 +11,7 @@ public readonly record struct MatchStartMessage(
     uint SeedPlayer0,
     uint SeedPlayer1,
     ushort CountdownMs,
-    ushort ComboTimeoutMs = 2000,
+    ushort ComboTimeoutMs = 0,
     byte CurrentRound = 1,
     byte TotalRounds = 5);
 

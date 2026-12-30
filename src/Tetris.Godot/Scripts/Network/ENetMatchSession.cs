@@ -61,7 +61,7 @@ public sealed partial class ENetMatchSession : Node
     public int PingMs { get; private set; }
 
     // Configurable room rules (host authoritative)
-    public ushort ComboTimeoutMs { get; set; } = 2000;
+    public ushort ComboTimeoutMs { get; set; } = 0;
     public byte TotalRounds { get; set; } = 5;
     public bool UseSameSeed { get; set; } = true;
 

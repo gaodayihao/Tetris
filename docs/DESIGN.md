@@ -211,7 +211,7 @@ src/
 | Combo（`combo >= 1`） | 额外 `+ 50 × combo × Level` | 不影响 B2B 链 |
 | Perfect Clear（全消） | 单/双/三/四消额外 `+800 / +1200 / +1800 / +2000`（B2B PC 四消 `+3200`） × `Level` | 按主动作 |
 
-注：首次消行 `combo = 0`，连续第 2 次消行 `combo = 1`；未消行的落块或距上次消行超过限时连击窗口（默认 **2.0 秒**，`DefaultComboTimeoutSeconds = 2.0`）都会将 `combo` 重置为 `-1`（即无连击态）。1v1 开房时房主可配置该限时或将其设为 `0`（关闭限时，通过 `MatchStart.ComboTimeoutMs` 同步给客机）。
+注：首次消行 `combo = 0`，连续第 2 次消行 `combo = 1`；未消行的落块或距上次消行超过限时连击窗口（核心引擎默认 **2.0 秒**，`DefaultComboTimeoutSeconds = 2.0`）都会将 `combo` 重置为 `-1`（即无连击态）。1v1 开房时默认 **无限时**（`ComboTimeoutMs = 0`，通过 `MatchStart.ComboTimeoutMs` 同步给客机），房主亦可选配置限时（`2.0s / 3.0s / 4.0s`）。
 
 ## 4. 对战攻击与垃圾行机制（R11、R12、R13）
 
