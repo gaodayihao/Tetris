@@ -257,6 +257,8 @@ public sealed partial class VersusMatchController : Control
         _game.GameEnded += OnGameEnded;
 
         _boardRenderer.BindGame(_game);
+        // R15: _Process skips danger updates during countdown, so clear the previous round's red pulse now.
+        ArcadeTheme.UpdateBackgroundShader(_bgRect, GetNormalizedDangerLevel());
         _opponentBoard.ResetBoard();
         _garbageGauge.UpdateFromQueue(_game.Garbage);
         _statsCard.SetExpanded(false);
