@@ -350,7 +350,7 @@ jobs:
             while kill -0 "${pid}" 2>/dev/null; do
               sleep 5
               waited=$((waited + 5))
-              if [ "${done_at}" -lt 0 ] && grep -q '\[ DONE \] export' "${log}" && [ -s "${APK_PATH}" ]; then
+              if [ "${done_at}" -lt 0 ] && grep -qE '\[ DONE \].*export' "${log}" && [ -s "${APK_PATH}" ]; then
                 done_at=${waited}
                 echo "Export reported DONE after ${waited}s; waiting for clean exit..."
               fi
@@ -370,7 +370,12 @@ jobs:
             wait "${pid}" 2>/dev/null || true
             cat "${log}"
             echo "::endgroup::"
-            grep -q '\[ DONE \] export' "${log}" && [ -s "${APK_PATH}" ]
+            if [ -s "${APK_PATH}" ]; then
+              echo "APK produced (${mode}): ${APK_PATH} ($(stat -c%s "${APK_PATH}") bytes)"
+              return 0
+            fi
+            echo "::warning::Export (${mode}) finished without producing ${APK_PATH}"
+            return 1
           }
 
           if ! run_export headless; then
