@@ -101,6 +101,17 @@ Android `linux-bionic` 只包含 Bionic libc，不含 OpenSSL 与 Android JNI �
     - 导出日志出现 `[ DONE ] export` 且 APK 已落盘后，Godot 4.8.0 退出阶段可能打印 `ERROR: EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit"` 并挂起不退出（即使已设 `org.gradle.daemon=false`）；确认 `[ DONE ] export` 和 APK 文件写入完成后可安全结束该进程并校验 APK。
   - 导出前确保已安装 Android Build Template（位于 `src/Tetris.Godot/android/`，本地生成并加入 `.gitignore`），且在 PowerShell 当前会话把 `D:\Android\Sdk\ndk\27.2.12479018\toolchains\llvm\prebuilt\windows-x86_64\bin` 置顶到 `Path` 并设置 `JAVA_HOME=D:\Android\jdk17`。
 
+### 2.5 GitHub Actions 自动发布（仅 Android）
+
+- 工作流位于 `.github/workflows/release.yml`：
+  - 推送语义化版本标签（`v*`，如 `v0.1.0` 或预发布 `v0.1.0-rc.1`）自动构建并发布 GitHub Release（仅打包签名版 Android `arm64-v8a` NativeAOT APK 与 `SHA256SUMS.txt`）。
+  - 支持 `workflow_dispatch` 手动 dry-run（只构建与校验 APK，不创建 Release）。
+  - 自动从 tag 解析 `version_name` 与 `version_code`（`MMmmppPP`，预发布 `00..98`、正式版 `99`），并注入 `src/Tetris.Godot/project.godot`（`config/version`，主界面右下角展示）与 `src/Tetris.Godot/export_presets.cfg`（`version/name`、`version/code`）。
+- 需在 GitHub 仓库 `Settings → Secrets and variables → Actions` 配置以下 3 个 Repository Secrets：
+  - `ANDROID_KEYSTORE_BASE64`：`tetris-release.keystore` 的 Base64 编码内容
+  - `ANDROID_KEYSTORE_ALIAS`：签名别名
+  - `ANDROID_KEYSTORE_PASSWORD`：签名密码
+
 ## 3. 验证分层（L1 / L2 / L3）
 
 按改动面选择对应验证层；汇报时只列出**真正执行过**的命令与结果，未执行必须写「未跑」。

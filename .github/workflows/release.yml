@@ -1,0 +1,628 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without leading v (dry-run: builds the signed Android APK without publishing a GitHub Release)'
+        required: true
+        type: string
+        default: '0.1.0-rc.1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_VERSION: '10.0.401'
+  GODOT_VERSION: '4.8'
+  GODOT_TAG: '4.8-stable'
+  GODOT_TEMPLATE_DIR_NAME: '4.8.stable.mono'
+  ANDROID_PLATFORM: 'android-36'
+  ANDROID_BUILD_TOOLS: '36.1.0'
+  ANDROID_NDK_AOT: '27.2.12479018'
+  ANDROID_NDK_GRADLE: '29.0.14206865'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+
+jobs:
+  prepare:
+    name: Prepare and verify
+    runs-on: ubuntu-latest
+    outputs:
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      is_release: ${{ steps.meta.outputs.is_release }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and validate secrets
+        id: meta
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_ALIAS ANDROID_KEYSTORE_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required GitHub Actions secret: ${name}"
+              exit 1
+            fi
+          done
+
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          event_name = os.environ["EVENT_NAME"]
+          if event_name == "push":
+              tag_name = os.environ["REF_NAME"]
+              if not tag_name.startswith("v"):
+                  print(f"::error::Tag must start with 'v', got: {tag_name}", file=sys.stderr)
+                  sys.exit(1)
+              version_name = tag_name[1:]
+              is_release = "true"
+          else:
+              raw = os.environ["INPUT_VERSION"].strip()
+              version_name = raw[1:] if raw.startswith("v") else raw
+              tag_name = f"v{version_name}"
+              is_release = "false"
+
+          match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?", version_name)
+          if not match:
+              print(f"::error::Invalid semantic version: {version_name}", file=sys.stderr)
+              sys.exit(1)
+
+          major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
+          prerelease = match.group(4)
+
+          if minor >= 100 or patch >= 100:
+              print(f"::error::minor and patch must be < 100 for version_code encoding: {version_name}", file=sys.stderr)
+              sys.exit(1)
+
+          if prerelease is None:
+              pre_num = 99
+              is_prerelease = "false"
+          else:
+              is_prerelease = "true"
+              trailing = re.search(r"(\d+)$", prerelease)
+              if trailing:
+                  pre_num = int(trailing.group(1))
+                  if not (0 <= pre_num <= 98):
+                      print(f"::error::Prerelease numeric suffix must be in 0..98: {prerelease}", file=sys.stderr)
+                      sys.exit(1)
+              else:
+                  pre_num = 1
+
+          # versionCode = MMmmppPP（预发布 00..98，正式版 99），保证同版本正式版高于其所有 RC
+          version_code = major * 1000000 + minor * 10000 + patch * 100 + pre_num
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"tag_name={tag_name}\n")
+              out.write(f"version_name={version_name}\n")
+              out.write(f"version_code={version_code}\n")
+              out.write(f"is_prerelease={is_prerelease}\n")
+              out.write(f"is_release={is_release}\n")
+
+          print(
+              f"Resolved tag={tag_name} version_name={version_name} version_code={version_code} "
+              f"prerelease={is_prerelease} is_release={is_release}"
+          )
+          PY
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore solution
+        run: dotnet restore Tetris.sln
+
+      - name: Build solution (Release)
+        run: dotnet build Tetris.sln --no-restore -c Release -warnaserror
+
+      - name: Run unit tests (Release)
+        run: dotnet test Tetris.sln --no-build -c Release
+
+  build-android:
+    name: Build Android APK (NativeAOT arm64)
+    needs: [prepare]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo rm -rf /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost /usr/local/lib/node_modules || true
+          df -h /
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "${GITHUB_ENV}"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "${GITHUB_ENV}"
+
+          SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "${SDKMANAGER}" --licenses > /dev/null 2>&1 || true
+          "${SDKMANAGER}" "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "ndk;${ANDROID_NDK_AOT}" "ndk;${ANDROID_NDK_GRADLE}"
+
+          # NativeAOT linux-bionic 链接使用 NDK r27（规避 r29 在 .NET 10 链接阶段的符号冲突）
+          NDK_BIN="${SDK_ROOT}/ndk/${ANDROID_NDK_AOT}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "${NDK_BIN}" >> "${GITHUB_PATH}"
+          "${NDK_BIN}/clang" --version
+
+      - name: Cache Godot mono and Android templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/godot-${{ env.GODOT_VERSION }}-mono
+          key: godot-${{ env.GODOT_TAG }}-mono-linux-android-v1
+
+      - name: Setup Godot mono and Android export template
+        shell: bash
+        run: |
+          set -euo pipefail
+          CACHE_DIR="${HOME}/.cache/godot-${GODOT_VERSION}-mono"
+          mkdir -p "${CACHE_DIR}"
+
+          BASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_TAG}"
+          GODOT_ZIP="${CACHE_DIR}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
+          ANDROID_TPL_CACHE="${CACHE_DIR}/templates-android"
+
+          if [ ! -s "${GODOT_ZIP}" ]; then
+            curl -fSL --retry 3 -o "${GODOT_ZIP}" "${BASE_URL}/Godot_v${GODOT_TAG}_mono_linux_x86_64.zip"
+          fi
+
+          # 完整导出模板约 1.1 GB，只解出 Android 相关文件并缓存，避免每次重复下载
+          if [ ! -s "${ANDROID_TPL_CACHE}/android_source.zip" ]; then
+            TPZ="${RUNNER_TEMP}/export_templates.tpz"
+            curl -fSL --retry 3 -o "${TPZ}" "${BASE_URL}/Godot_v${GODOT_TAG}_mono_export_templates.tpz"
+            rm -rf /tmp/godot-tpl "${ANDROID_TPL_CACHE}"
+            mkdir -p /tmp/godot-tpl "${ANDROID_TPL_CACHE}"
+            unzip -q "${TPZ}" 'templates/android_*' 'templates/version.txt' -d /tmp/godot-tpl
+            mv /tmp/godot-tpl/templates/* "${ANDROID_TPL_CACHE}/"
+            rm -rf /tmp/godot-tpl "${TPZ}"
+          fi
+
+          rm -rf /tmp/godot
+          mkdir -p /tmp/godot
+          unzip -q "${GODOT_ZIP}" -d /tmp/godot
+          GODOT_BIN="/tmp/godot/Godot_v${GODOT_TAG}_mono_linux_x86_64/Godot_v${GODOT_TAG}_mono_linux.x86_64"
+          chmod +x "${GODOT_BIN}"
+          echo "GODOT_BIN=${GODOT_BIN}" >> "${GITHUB_ENV}"
+
+          TPL_DIR="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR_NAME}"
+          rm -rf "${TPL_DIR}"
+          mkdir -p "${TPL_DIR}"
+          cp -a "${ANDROID_TPL_CACHE}/." "${TPL_DIR}/"
+          ls -lh "${TPL_DIR}"
+
+          # 安装 Android Build Template（本地生成、不入库）
+          rm -rf src/Tetris.Godot/android
+          mkdir -p src/Tetris.Godot/android/build
+          unzip -q "${TPL_DIR}/android_source.zip" -d src/Tetris.Godot/android/build
+          printf '%s' "${GODOT_TEMPLATE_DIR_NAME}" > src/Tetris.Godot/android/.build_version
+          touch src/Tetris.Godot/android/.gdignore
+          # 避免 Gradle daemon 在命令行导出时挂起
+          printf '\norg.gradle.daemon=false\n' >> src/Tetris.Godot/android/build/gradle.properties
+
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          mkdir -p "${HOME}/.config/godot"
+          cat > "${HOME}/.config/godot/editor_settings-${GODOT_VERSION}.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${SDK_ROOT}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/shutdown_adb_on_exit = false
+          EOF
+
+      - name: Install virtual display (fallback export path)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0 libxi6 libxrandr2 libxcursor1 libxinerama1
+
+      - name: Inject version from tag
+        shell: bash
+        env:
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import os
+          import re
+
+          version_name = os.environ["VERSION_NAME"]
+          version_code = os.environ["VERSION_CODE"]
+
+          project_path = "src/Tetris.Godot/project.godot"
+          with open(project_path, "r", encoding="utf-8") as f:
+              text = f.read()
+          text, count = re.subn(
+              r'(?m)^config/version="[^"]*"$',
+              f'config/version="{version_name}"',
+              text,
+          )
+          assert count >= 1, "Failed to update config/version in project.godot"
+          with open(project_path, "w", encoding="utf-8", newline="\n") as f:
+              f.write(text)
+
+          presets_path = "src/Tetris.Godot/export_presets.cfg"
+          with open(presets_path, "r", encoding="utf-8") as f:
+              text = f.read()
+          text, count_name = re.subn(r'(?m)^version/name="[^"]*"$', f'version/name="{version_name}"', text)
+          text, count_code = re.subn(r'(?m)^version/code=\d+$', f'version/code={version_code}', text)
+          assert count_name >= 1, "Failed to update version/name in export_presets.cfg"
+          assert count_code >= 1, "Failed to update version/code in export_presets.cfg"
+          with open(presets_path, "w", encoding="utf-8", newline="\n") as f:
+              f.write(text)
+          PY
+
+          git diff -- src/Tetris.Godot/project.godot src/Tetris.Godot/export_presets.cfg
+
+      - name: Decode keystore and export Release APK
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          KEYSTORE_PATH="${RUNNER_TEMP}/tetris-release.keystore"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d > "${KEYSTORE_PATH}"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="${KEYSTORE_PATH}"
+
+          PROJECT_DIR="src/Tetris.Godot"
+
+          # 预编译客户端程序集，保证 Godot 导入阶段 C# 脚本可解析
+          dotnet build "${PROJECT_DIR}/Tetris.Godot.csproj" -c Debug --nologo
+
+          IMPORT_LOG="${RUNNER_TEMP}/godot-import.log"
+          if ! timeout 900 "${GODOT_BIN}" --headless --path "${PROJECT_DIR}" --import >"${IMPORT_LOG}" 2>&1; then
+            echo "::error::Godot import failed"
+            cat "${IMPORT_LOG}"
+            exit 1
+          fi
+          echo "Godot import completed."
+
+          mkdir -p build/android
+          APK_NAME="Tetris-${TAG_NAME}-android-arm64.apk"
+          APK_PATH="${GITHUB_WORKSPACE}/build/android/${APK_NAME}"
+
+          # Godot 4.8 已知问题：
+          #  1) --headless 导出 Android 偶发 "Object was deleted while awaiting a callback" 循环；
+          #  2) 打印 [ DONE ] export 且 APK 落盘后，退出阶段可能挂起不退出。
+          # 处理：先 headless 导出，失败再回退到 Xvfb 虚拟显示；看门狗在 DONE + APK 就绪后结束进程。
+          run_export() {
+            local mode="$1"
+            local log="${RUNNER_TEMP}/godot-export-${mode}.log"
+            rm -f "${APK_PATH}" "${log}"
+            echo "::group::Godot Android export (${mode})"
+            if [ "${mode}" = "headless" ]; then
+              "${GODOT_BIN}" --headless --path "${PROJECT_DIR}" --export-release "Android" "${APK_PATH}" >"${log}" 2>&1 &
+            else
+              xvfb-run -a -s "-screen 0 1280x720x24" \
+                "${GODOT_BIN}" --rendering-driver opengl3 --path "${PROJECT_DIR}" --export-release "Android" "${APK_PATH}" >"${log}" 2>&1 &
+            fi
+            local pid=$!
+            local waited=0
+            local done_at=-1
+            while kill -0 "${pid}" 2>/dev/null; do
+              sleep 5
+              waited=$((waited + 5))
+              if [ "${done_at}" -lt 0 ] && grep -q '\[ DONE \] export' "${log}" && [ -s "${APK_PATH}" ]; then
+                done_at=${waited}
+                echo "Export reported DONE after ${waited}s; waiting for clean exit..."
+              fi
+              if [ "${done_at}" -ge 0 ] && [ $((waited - done_at)) -ge 30 ]; then
+                echo "Godot did not exit 30s after DONE; terminating (known 4.8 shutdown hang)."
+                kill "${pid}" 2>/dev/null || true
+                pkill -f "Godot_v${GODOT_TAG}_mono_linux" 2>/dev/null || true
+                break
+              fi
+              if [ "${waited}" -ge 2700 ]; then
+                echo "::warning::Godot export (${mode}) timed out after ${waited}s"
+                kill "${pid}" 2>/dev/null || true
+                pkill -f "Godot_v${GODOT_TAG}_mono_linux" 2>/dev/null || true
+                break
+              fi
+            done
+            wait "${pid}" 2>/dev/null || true
+            cat "${log}"
+            echo "::endgroup::"
+            grep -q '\[ DONE \] export' "${log}" && [ -s "${APK_PATH}" ]
+          }
+
+          if ! run_export headless; then
+            echo "::warning::Headless export did not produce an APK, retrying with Xvfb"
+            run_export xvfb
+          fi
+
+          test -s "${APK_PATH}"
+
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          "${SDK_ROOT}/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "${APK_PATH}"
+
+          # L3 产物断言：含 arm64 原生 .so、不含托管 Tetris.*.dll、不含编辑器调试插件
+          LISTING="$(unzip -l "${APK_PATH}")"
+          echo "${LISTING}" | grep -E 'lib/arm64-v8a/.*\.so$' || { echo "::error::APK missing lib/arm64-v8a native libraries"; exit 1; }
+          if echo "${LISTING}" | grep -E 'Tetris\.[A-Za-z]+\.dll'; then
+            echo "::error::APK unexpectedly contains managed Tetris.*.dll (NativeAOT expected)"; exit 1
+          fi
+          if echo "${LISTING}" | grep -F 'addons/godot_ai/'; then
+            echo "::error::APK unexpectedly contains addons/godot_ai/"; exit 1
+          fi
+
+          (cd build/android && sha256sum "${APK_NAME}" > SHA256SUMS.txt)
+          ls -lh build/android/
+
+      - name: Clean up keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/tetris-release.keystore"
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: |
+            build/android/Tetris-${{ needs.prepare.outputs.tag_name }}-android-arm64.apk
+            build/android/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, build-android]
+    if: needs.prepare.outputs.is_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: build/release
+          merge-multiple: true
+
+      - name: Verify SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/release
+          sha256sum -c SHA256SUMS.txt
+          ls -lh
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.prepare.outputs.tag_name }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          tag_name = os.environ["TAG_NAME"]
+          version_name = os.environ["VERSION_NAME"]
+          version_code = os.environ["VERSION_CODE"]
+          is_prerelease = os.environ.get("IS_PRERELEASE", "false").lower() == "true"
+          repo = os.environ["REPOSITORY"]
+          commit_sha = os.environ["COMMIT_SHA"]
+          short_sha = commit_sha[:7]
+          godot_tag = os.environ["GODOT_TAG"]
+          dotnet_version = os.environ["DOTNET_VERSION"]
+          ndk_aot = os.environ["ANDROID_NDK_AOT"]
+
+          apk_name = f"Tetris-{tag_name}-android-arm64.apk"
+          apk_path = os.path.join("build", "release", apk_name)
+          sha_path = os.path.join("build", "release", "SHA256SUMS.txt")
+          out_path = os.path.join("build", "release", "RELEASE_NOTES.md")
+
+          apk_mb = os.path.getsize(apk_path) / (1024 * 1024)
+
+          checksums = {}
+          with open(sha_path, "r", encoding="utf-8") as f:
+              for line in f:
+                  parts = line.strip().split()
+                  if len(parts) == 2:
+                      checksums[parts[1].lstrip("*")] = parts[0]
+          apk_sha = checksums.get(apk_name, "")
+
+          semver_re = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+
+          def parse_semver(tag):
+              m = semver_re.fullmatch(tag)
+              if not m:
+                  return None
+              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
+              pre = m.group(4)
+              if pre is None:
+                  return ((major, minor, patch, 1, ()), True)
+              tokens = tuple(
+                  (1, int(tok)) if tok.isdigit() else (0, tok.lower())
+                  for tok in re.findall(r"\d+|[^\d.]+", pre)
+              )
+              return ((major, minor, patch, 0, tokens), False)
+
+          current_parsed = parse_semver(tag_name)
+          current_ver = current_parsed[0] if current_parsed else None
+
+          tag_proc = subprocess.run(
+              ["git", "tag", "--merged", "HEAD", "--list", "v*", "--sort=-creatordate"],
+              check=True, capture_output=True, text=True,
+          )
+          candidates = []
+          for raw in tag_proc.stdout.splitlines():
+              c = raw.strip()
+              if not c or c == tag_name:
+                  continue
+              parsed = parse_semver(c)
+              if parsed is None:
+                  continue
+              cand_ver, cand_is_stable = parsed
+              if current_ver is not None and cand_ver >= current_ver:
+                  continue
+              # 正式版只与上一个正式版比较；预发布版可与任意更早版本比较
+              if not is_prerelease and not cand_is_stable:
+                  continue
+              candidates.append((cand_ver, c))
+
+          candidates.sort(key=lambda item: item[0], reverse=True)
+          prev_tag = candidates[0][1] if candidates else None
+
+          if prev_tag:
+              log_args = ["git", "log", "--no-merges", "--format=%H%x1f%h%x1f%s", f"{prev_tag}..HEAD"]
+              compare_url = f"https://github.com/{repo}/compare/{prev_tag}...{tag_name}"
+          else:
+              log_args = ["git", "log", "--no-merges", "-n", "30", "--format=%H%x1f%h%x1f%s", "HEAD"]
+              compare_url = f"https://github.com/{repo}/commits/{tag_name}"
+
+          log_proc = subprocess.run(log_args, check=True, capture_output=True, text=True)
+
+          groups = {
+              "✨ 新特性": [],
+              "🐛 问题修复": [],
+              "⚡ 性能与优化": [],
+              "🔧 工程与文档": [],
+          }
+          prefix_re = re.compile(r"^([a-zA-Z]+)(?:\([^)]*\))?!?:\s*(.+)$")
+
+          for line in log_proc.stdout.splitlines():
+              parts = line.split("\x1f")
+              if len(parts) != 3:
+                  continue
+              _, c_short, subject = parts
+              m = prefix_re.match(subject.strip())
+              kind = m.group(1).lower() if m else ""
+              entry = f"- {subject.strip()} (`{c_short}`)"
+              if kind == "feat":
+                  groups["✨ 新特性"].append(entry)
+              elif kind == "fix":
+                  groups["🐛 问题修复"].append(entry)
+              elif kind in ("perf", "refactor"):
+                  groups["⚡ 性能与优化"].append(entry)
+              else:
+                  groups["🔧 工程与文档"].append(entry)
+
+          lines = [
+              "## 发布产物",
+              "",
+              "| 产物 | 平台 / 架构 | 大小 | 校验 (SHA-256) |",
+              "| --- | --- | --- | --- |",
+              f"| `{apk_name}` | Android (`arm64-v8a`, API 26+, NativeAOT) | {apk_mb:.1f} MB (`versionCode: {version_code}`) | `{apk_sha}` |",
+              "",
+              "## 使用说明",
+              "",
+              "### 安装",
+              "- 下载 APK 后直接安装（若系统提示，请允许当前来源安装未知应用）；同一正式签名可覆盖旧版本升级，存档保留。",
+              "- 主界面右下角显示当前版本号，可用于确认是否已升级到本版本。",
+              "",
+              "### 游玩",
+              "- **单人**：无尽马拉松、40 行竞速、T-Spin 40 关阶梯练习（含逐步动态演示）。",
+              "- **局域网 1v1**：双方连接同一 Wi-Fi，或一方开热点另一方连接；进入「局域网 1v1 对战」后自动发现房间，亦可手动输入房主 IP 直连。",
+              "- **操作**：触控虚拟按键（左侧方向、右侧旋转/暂存）；连接蓝牙/USB 手柄后自动隐藏虚拟按键。",
+              "",
+              "- 附件 `SHA256SUMS.txt` 可用于校验下载文件：`sha256sum -c SHA256SUMS.txt`。",
+              "",
+              "## 更新内容",
+              "",
+          ]
+
+          if prev_tag:
+              lines.append(f"> 变更范围：自 `{prev_tag}` 至 `{tag_name}`")
+              lines.append("")
+
+          any_commit = False
+          for title, items in groups.items():
+              if not items:
+                  continue
+              any_commit = True
+              lines.append(f"### {title}")
+              lines.append("")
+              lines.extend(items)
+              lines.append("")
+
+          if not any_commit:
+              lines.append("- 本次发布无新增非合并提交。")
+              lines.append("")
+
+          lines.extend([
+              "## 构建环境",
+              "",
+              f"- `Godot {godot_tag} mono` · `.NET {dotnet_version}` · `Android NDK {ndk_aot}` · Commit `{short_sha}`",
+              f"- 版本号：`{version_name}`（`versionCode {version_code}`）",
+              "",
+              f"**完整变更记录**: {compare_url}",
+              "",
+          ])
+
+          with open(out_path, "w", encoding="utf-8", newline="\n") as out:
+              out.write("\n".join(lines))
+
+          print(f"Generated {out_path} ({len(lines)} lines, prev_tag={prev_tag}, is_prerelease={is_prerelease})")
+          PY
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag_name }}
+          name: Tetris ${{ needs.prepare.outputs.tag_name }}
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          body_path: build/release/RELEASE_NOTES.md
+          generate_release_notes: false
+          files: |
+            build/release/Tetris-${{ needs.prepare.outputs.tag_name }}-android-arm64.apk
+            build/release/SHA256SUMS.txt

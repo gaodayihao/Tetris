@@ -202,6 +202,14 @@ public sealed partial class MainMenuController : Control
         AddStatLine(rv, "40L 最佳用时", sprintTimeStr);
         AddStatLine(rv, "40L 最佳 PPS", _records.SprintBestPps > 0 ? $"{_records.SprintBestPps:F2}" : "--");
 
+        BuildVersionLabel();
+
+        // Android 端为触控/手柄操作，隐藏 PC 键盘键位说明
+        if (OS.HasFeature("android"))
+        {
+            return;
+        }
+
         var sep2 = new HSeparator();
         rv.AddChild(sep2);
 
@@ -219,6 +227,34 @@ public sealed partial class MainMenuController : Control
         };
         ArcadeTheme.ApplyArcadeTextStyle(ctrlBody, 16, ThemePalette.TextMuted, outlineSize: 2);
         rv.AddChild(ctrlBody);
+    }
+
+    private void BuildVersionLabel()
+    {
+        var versionLabel = new Label
+        {
+            Name = "VersionLabel",
+            Text = FormatVersion(ProjectSettings.GetSetting("application/config/version").AsString()),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            MouseFilter = MouseFilterEnum.Ignore,
+        };
+        ArcadeTheme.ApplyArcadeTextStyle(versionLabel, 16, ThemePalette.TextMuted, outlineSize: 2);
+        versionLabel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight, LayoutPresetMode.KeepSize, 16);
+        versionLabel.GrowHorizontal = GrowDirection.Begin;
+        versionLabel.GrowVertical = GrowDirection.Begin;
+        AddChild(versionLabel);
+    }
+
+    internal static string FormatVersion(string? version)
+    {
+        var trimmed = (version ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            return "dev";
+        }
+
+        return trimmed.StartsWith('v') ? trimmed : $"v{trimmed}";
     }
 
     private void LaunchSinglePlayer(GameMode mode)
